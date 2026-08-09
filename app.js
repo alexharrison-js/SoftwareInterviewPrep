@@ -394,17 +394,24 @@
       debugging.map((c) => c.id),
       (id) => debuggingCategoryById.get(id),
     );
-    state.decks.aiStudies = new Deck(
-      "drillset_aiStudies_state",
-      aiStudies.map((c) => c.id),
-      (id) => aiStudiesCategoryById.get(id),
-    );
+    const aiStudiesHadSavedState = Boolean(
+  localStorage.getItem("drillset_aiStudies_state"),
+);
 
-    // Preserve curriculum progression on first pass.
-    // After completion, Deck will still reshuffle.
-    state.decks.aiStudies.order = aiStudies.map((c) => c.id);
-    state.decks.aiStudies.pointer = 0;
-    state.decks.aiStudies._save();
+state.decks.aiStudies = new Deck(
+  "drillset_aiStudies_state",
+  aiStudies.map((c) => c.id),
+  (id) => aiStudiesCategoryById.get(id),
+);
+
+// Preserve curriculum progression on first pass only. Don't stomp
+// restored order/pointer on every later load.
+if (!aiStudiesHadSavedState) {
+  state.decks.aiStudies.order = aiStudies.map((c) => c.id);
+  state.decks.aiStudies.pointer = 0;
+  state.decks.aiStudies._save();
+}
+
 
     renderHomeStats();
   }
