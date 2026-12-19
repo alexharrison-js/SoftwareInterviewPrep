@@ -1,0 +1,170 @@
+[
+  {
+    "id": 1,
+    "category": "GPU Infrastructure",
+    "question": "What consumes GPU memory (VRAM) when serving an LLM, and how do you estimate it?",
+    "answer": "Three main things: model weights, the KV cache, and runtime overhead (activations, CUDA context, fragmentation). Weights are parameters times bytes per parameter, so a 70B model is about 140 GB in FP16, about 70 GB in INT8 and about 35 GB at 4-bit. The KV cache grows with batch size and sequence length and often becomes the limiting factor at high concurrency. Leave headroom (commonly 10 to 20 percent) because running out of VRAM means an out-of-memory error, not graceful slowdown."
+  },
+  {
+    "id": 2,
+    "category": "GPU Infrastructure",
+    "question": "Why does training need far more GPU memory than inference for the same model?",
+    "answer": "Training stores weights plus gradients, optimizer state and activations for backpropagation. With mixed-precision Adam, a common rule of thumb is about 16 bytes per parameter before activations: 2 for FP16 weights, 2 for gradients, and 12 for FP32 master weights plus the two Adam moments. So a 7B model needs roughly 110 GB for training state versus about 14 GB of FP16 weights for inference. This is why training relies on sharding, activation checkpointing and multi-GPU setups."
+  },
+  {
+    "id": 3,
+    "category": "GPU Infrastructure",
+    "question": "What is CUDA, and why does it matter for AI infrastructure?",
+    "answer": "NVIDIA's parallel computing platform and programming model. Code runs as kernels executed by many threads organized into blocks and grids on the GPU's streaming multiprocessors. Deep learning frameworks call CUDA libraries such as cuBLAS, cuDNN and NCCL underneath. Operationally it means compatibility matters: the GPU driver, CUDA toolkit and framework builds must line up, and container images need matching CUDA versions. Much of NVIDIA's ecosystem advantage comes from this software stack."
+  },
+  {
+    "id": 4,
+    "category": "GPU Infrastructure",
+    "question": "What does GPU utilization actually measure, and why can a 100 percent reading be misleading?",
+    "answer": "The utilization figure shown by nvidia-smi is the share of time during the sample window in which at least one kernel was running. It says nothing about how efficiently the GPU's compute or memory bandwidth is used, so a tiny kernel running constantly can show 100 percent. Better indicators are SM occupancy, memory bandwidth use, tensor core activity and model FLOPs utilization (MFU). Low utilization usually points to data-loading stalls, small batch sizes, CPU bottlenecks or communication waits."
+  },
+  {
+    "id": 5,
+    "category": "GPU Infrastructure",
+    "question": "Which workloads belong on GPUs and which on CPUs?",
+    "answer": "GPUs excel at massively parallel, arithmetic-heavy work with regular structure: matrix multiplication in neural network training and inference, embeddings, and image or video processing. CPUs are better for branching control logic, small models, low-volume or latency-insensitive inference, data preprocessing, tokenization, orchestration and I/O. A GPU is wasted if it sits idle waiting for the CPU, so pipelines should keep preprocessing off the critical path and size workloads to keep the GPU busy."
+  },
+  {
+    "id": 6,
+    "category": "GPU Infrastructure",
+    "question": "What are tensor cores, and how do they affect model performance?",
+    "answer": "Specialized units in NVIDIA GPUs that perform small matrix multiply-accumulate operations in a single step at reduced precision (FP16, BF16, FP8, INT8). They deliver many times the throughput of standard CUDA cores for the matrix math that dominates transformers. To benefit you need mixed-precision or quantized execution and tensor shapes that align with hardware tile sizes. This is why lower precision formats speed up both training and inference."
+  },
+  {
+    "id": 7,
+    "category": "GPU Infrastructure",
+    "question": "How does multi-GPU inference work when a model does not fit on one GPU?",
+    "answer": "Split the model. Tensor parallelism shards each layer's weight matrices across GPUs, which requires an all-reduce per layer and so needs fast links such as NVLink within a node. Pipeline parallelism assigns groups of layers to different GPUs or nodes, with less communication but added latency and pipeline bubbles. If the model fits on one GPU, the simpler way to scale throughput is to run independent replicas behind a load balancer. Prefer the fewest GPUs per replica that fit the model and KV cache."
+  },
+  {
+    "id": 8,
+    "category": "GPU Infrastructure",
+    "question": "What makes GPU scheduling harder than CPU scheduling in Kubernetes or a cluster scheduler?",
+    "answer": "GPUs are scarce, expensive and by default allocated as whole, non-shareable devices through the device plugin. Multi-GPU training jobs need gang scheduling (all GPUs at once or none) and topology awareness (GPUs on the same node or NVLink domain). Sharing options include MIG hardware partitioning and time-slicing, which trades isolation for utilization. You also need queues, priorities and quotas per team, and preemption with checkpointing, using tools such as Kueue, Volcano or Slurm."
+  },
+  {
+    "id": 9,
+    "category": "Distributed AI Infrastructure",
+    "question": "What is distributed training and why is it needed?",
+    "answer": "Training a model across many GPUs or nodes because the model, the data, or the training time exceeds what one device can handle. The main strategies are data parallelism, tensor (model) parallelism, pipeline parallelism and parameter sharding, often combined for very large models (sometimes called 3D parallelism). The central engineering challenge is communication: gradients and activations must move between devices, so interconnect bandwidth, collective operations and overlapping communication with compute determine scaling efficiency."
+  },
+  {
+    "id": 10,
+    "category": "Distributed AI Infrastructure",
+    "question": "How does data parallelism work, and what is its main limitation?",
+    "answer": "Every GPU holds a full copy of the model and processes a different slice of each batch. After the backward pass the gradients are averaged across GPUs with an all-reduce, so all replicas apply the same update and stay identical. It scales throughput almost linearly and is simple (for example PyTorch DDP). The limitation is that the whole model, gradients and optimizer state must fit on each GPU, which is why large models add sharding or model parallelism."
+  },
+  {
+    "id": 11,
+    "category": "Distributed AI Infrastructure",
+    "question": "What is model (tensor) parallelism, and what does it require from the hardware?",
+    "answer": "Splitting the computation inside each layer across GPUs, for example partitioning the large weight matrices of attention and feed-forward blocks by columns or rows. Each GPU computes a partial result and the pieces are combined with collective operations, typically twice per transformer layer. Because communication happens inside every layer on the critical path, it needs very high bandwidth and low latency, which is why it is normally confined to GPUs connected by NVLink within a single node."
+  },
+  {
+    "id": 12,
+    "category": "Distributed AI Infrastructure",
+    "question": "What is pipeline parallelism, and what is the pipeline bubble?",
+    "answer": "Layers are divided into consecutive stages placed on different GPUs, and activations flow from stage to stage. To keep stages busy, each batch is split into microbatches so stage 2 can work on microbatch 1 while stage 1 starts microbatch 2. The bubble is the idle time at the start and end of each step while the pipeline fills and drains. Its share is roughly (stages minus 1) divided by (microbatches plus stages minus 1), so more microbatches shrink it. It needs less bandwidth than tensor parallelism, so it suits cross-node scaling."
+  },
+  {
+    "id": 13,
+    "category": "Distributed AI Infrastructure",
+    "question": "What is parameter sharding (ZeRO and FSDP), and what do its stages shard?",
+    "answer": "Instead of replicating everything on every GPU as in plain data parallelism, sharding splits the training state across data-parallel workers. ZeRO stage 1 shards optimizer state, stage 2 adds gradients, and stage 3 also shards the parameters themselves, with full layers gathered just in time for each forward and backward step. PyTorch FSDP implements the stage-3 idea. Memory per GPU falls roughly in proportion to the number of GPUs, at the cost of extra communication."
+  },
+  {
+    "id": 14,
+    "category": "Distributed AI Infrastructure",
+    "question": "What is AllReduce, and why is the ring algorithm used?",
+    "answer": "A collective operation in which every GPU contributes a tensor and every GPU ends up with the combined result (for example the sum of all gradients). Ring all-reduce arranges GPUs in a ring and runs a reduce-scatter followed by an all-gather, so each GPU sends and receives about 2 times (N minus 1) over N of the data size, nearly independent of the number of GPUs. That makes it bandwidth-optimal. NCCL implements it and also uses tree algorithms, choosing based on the interconnect topology."
+  },
+  {
+    "id": 15,
+    "category": "Model Serving",
+    "question": "What is vLLM, and what makes it efficient?",
+    "answer": "An open-source LLM inference engine focused on high throughput. Its key idea is PagedAttention, which stores the KV cache in fixed-size blocks that need not be contiguous, nearly eliminating memory fragmentation and letting more concurrent sequences fit on a GPU. It also uses continuous batching and supports prefix caching, tensor parallelism, quantization and an OpenAI-compatible API server. It is a common default for self-hosting open models."
+  },
+  {
+    "id": 16,
+    "category": "Model Serving",
+    "question": "What is Triton Inference Server, and when would you choose it?",
+    "answer": "NVIDIA's general-purpose model server that hosts models from many frameworks (TensorRT, PyTorch, ONNX, Python backends, and a TensorRT-LLM backend) behind HTTP and gRPC endpoints. It provides dynamic batching, multiple concurrent model instances per GPU, model ensembles for multi-step pipelines, and Prometheus metrics. Choose it when you serve a mix of model types and want a uniform serving layer, or want TensorRT-LLM in production. For a single LLM, a purpose-built engine like vLLM can be simpler."
+  },
+  {
+    "id": 17,
+    "category": "Model Serving",
+    "question": "What is TensorRT-LLM, and what are its trade-offs?",
+    "answer": "NVIDIA's library for optimizing LLM inference on NVIDIA GPUs. It compiles the model into an optimized engine with fused kernels and adds in-flight (continuous) batching, a paged KV cache, and support for FP8 and low-bit quantization, often delivering top performance on supported hardware. Trade-offs are NVIDIA-only support, an engine build step per model, GPU type and parallelism configuration, and less flexibility than a pure PyTorch stack. It is usually served through Triton."
+  },
+  {
+    "id": 18,
+    "category": "Model Serving",
+    "question": "What is dynamic batching in a model server?",
+    "answer": "The server groups requests that arrive close together into one batch before running the model, waiting up to a configured maximum queue delay to reach a preferred batch size. This improves GPU utilization and throughput at the cost of a small added wait per request. It operates at the request level: the whole batch starts and finishes together, which suits models with fixed-size inputs and outputs. For LLMs with variable generation lengths it wastes capacity, which is why continuous batching exists."
+  },
+  {
+    "id": 19,
+    "category": "Model Serving",
+    "question": "What is continuous batching, and why is it better than static batching for LLMs?",
+    "answer": "Scheduling at the level of each decoding step instead of whole requests. When a sequence finishes, its slot is freed and a waiting request joins the running batch immediately, rather than the batch waiting for the slowest sequence. This avoids idle slots and padding, removes head-of-line blocking from long generations, and sharply increases throughput and lowers queueing delay. vLLM, TensorRT-LLM (as in-flight batching) and similar engines implement it."
+  },
+  {
+    "id": 20,
+    "category": "Model Serving",
+    "question": "What is the KV cache, and how do you size its memory?",
+    "answer": "During generation the model stores the attention keys and values of all previous tokens so it does not recompute them for each new token. Memory per token is 2 (keys and values) times layers times KV heads times head dimension times bytes per value. For a 7B-class model with 32 layers and 4096 hidden size in FP16 that is about 0.5 MB per token, so a 4,000-token sequence uses roughly 2 GB. Multiply by concurrent sequences to see why the cache limits batch size. Grouped-query attention, quantized cache and paged allocation reduce the cost."
+  },
+  {
+    "id": 21,
+    "category": "Model Serving",
+    "question": "What is the difference between the prefill and decode phases of LLM inference?",
+    "answer": "Prefill processes the entire prompt in parallel and builds the KV cache. It is compute-bound and determines time to first token. Decode then generates one token per step, each step reading all model weights and the KV cache for a tiny amount of computation, so it is memory-bandwidth-bound and determines inter-token latency. Because the phases have different bottlenecks, serving systems use chunked prefill to avoid stalling decoders, and some disaggregate prefill and decode onto separate GPU pools."
+  },
+  {
+    "id": 22,
+    "category": "AI Platform Architecture",
+    "question": "What is a model registry, and what does it provide?",
+    "answer": "A central, versioned catalog of trained model artifacts with their metadata: training code and data versions, hyperparameters, evaluation metrics, owner, and lineage. It supports lifecycle stages such as staging and production, approvals, and rollback to a previous version. Deployment pipelines pull models by version from the registry rather than from someone's disk, which makes releases reproducible and auditable. MLflow Model Registry is a common example."
+  },
+  {
+    "id": 23,
+    "category": "AI Platform Architecture",
+    "question": "What is a feature store, and what problem does it solve?",
+    "answer": "A system that defines, computes, stores and serves ML features consistently for training and for online inference. It has an offline store for historical data and a low-latency online store for current values, built from one shared feature definition. This prevents training-serving skew, lets teams reuse features, and supports point-in-time correct training sets that avoid leaking future data. It matters most for classic ML on tabular and behavioral data."
+  },
+  {
+    "id": 24,
+    "category": "AI Platform Architecture",
+    "question": "What is a vector database, and what should you evaluate when choosing one?",
+    "answer": "A datastore built to index embeddings and answer approximate nearest-neighbor queries quickly, usually with HNSW or IVF indexes, together with metadata filtering. Evaluate recall versus latency at your scale, filtered-search performance, update and delete behavior (can it ingest continuously), hybrid keyword plus vector support, multi-tenancy and access control, memory cost, and operational maturity. Existing databases with a vector extension can be enough for small to mid-size workloads."
+  },
+  {
+    "id": 25,
+    "category": "AI Platform Architecture",
+    "question": "What is a model gateway, and what does it centralize?",
+    "answer": "A single entry point between applications and model providers. It offers one unified API, holds provider keys so callers never do, enforces authentication, quotas and budgets, applies rate limits, and handles retries and fallback to a secondary provider. It also logs usage, tokens and cost per team, and can apply shared guardrails or PII redaction. Centralizing these concerns avoids every team reimplementing them inconsistently."
+  },
+  {
+    "id": 26,
+    "category": "AI Platform Architecture",
+    "question": "What is a model router, and how does it differ from a model gateway?",
+    "answer": "A router decides which model should handle each request, using rules, task type, a difficulty classifier or a cheap-first cascade with escalation, to balance quality, latency and cost. A gateway is the broader control point that provides the unified API, authentication, quotas and fallback. Routing is often implemented as a component inside the gateway. Both rely on evaluation data, because a router that misjudges difficulty silently lowers quality."
+  },
+  {
+    "id": 27,
+    "category": "AI Platform Architecture",
+    "question": "What is an inference gateway, and how does it differ from a general API gateway?",
+    "answer": "An inference gateway sits in front of a fleet of self-hosted model servers and routes requests using signals specific to LLM serving: queue depth, KV-cache utilization, prefix-cache affinity (send requests sharing a prompt prefix to the replica that holds it), and which LoRA adapters are loaded. It also handles request priorities and feeds autoscaling. A general API gateway does authentication, rate limiting and path routing but treats backends as interchangeable, which wastes GPU cache and capacity for LLM traffic."
+  },
+  {
+    "id": 28,
+    "category": "AI Platform Architecture",
+    "question": "What is AI observability, and how does it differ from traditional application monitoring?",
+    "answer": "Beyond latency, errors and resource metrics, it captures what is specific to AI systems: full traces of prompts, retrieved context, tool calls and outputs; token usage and cost; time to first token and generation speed; GPU metrics; and quality signals such as automated evals, user feedback and drift in inputs. A model can be fast and healthy while giving worse answers, so quality must be measured continuously. Add sampling, PII redaction and alerting on quality, cost and safety signals."
+  }
+]
