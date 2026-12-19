@@ -219,6 +219,7 @@
     // This combines the AI engineering curriculum JSON files into one
     // continuous study path while leaving ml.json untouched.
     aiStudies: null,
+    aiSystems: null,
 
     lang: localStorage.getItem("drillset_lang") || "python",
     decks: {},
@@ -322,6 +323,7 @@
       estimation,
       debugging,
       aiStudies,
+      aiSystems,
     ] = await Promise.all([
       fetchJson("data/dsa.json"),
       fetchJson("data/system_design.json"),
@@ -331,6 +333,7 @@
       fetchJson("data/estimation.json"),
       fetchJson("data/debugging.json"),
       loadAiStudiesDeck(),
+      fetchJson("data/ai_systems.json"),
     ]);
     state.dsa = dsa;
     state.sysdesign = sysdesign;
@@ -340,6 +343,7 @@
     state.estimation = estimation;
     state.debugging = debugging;
     state.aiStudies = aiStudies;
+    state.aiSystems = aiSystems;
     const dsaPatternById = new Map(
       dsa.problems.map((p) => [p.id, p.correctPattern]),
     );
@@ -356,6 +360,9 @@
     );
     const aiStudiesCategoryById = new Map(
       aiStudies.map((c) => [c.id, c.category]),
+    );
+    const aiSystemsCategoryById = new Map(
+      aiSystems.map((c) => [c.id, c.category]),
     );
 
     state.decks.dsa = new Deck(
@@ -395,23 +402,28 @@
       (id) => debuggingCategoryById.get(id),
     );
     const aiStudiesHadSavedState = Boolean(
-  localStorage.getItem("drillset_aiStudies_state"),
-);
+      localStorage.getItem("drillset_aiStudies_state"),
+    );
 
-state.decks.aiStudies = new Deck(
-  "drillset_aiStudies_state",
-  aiStudies.map((c) => c.id),
-  (id) => aiStudiesCategoryById.get(id),
-);
+    state.decks.aiStudies = new Deck(
+      "drillset_aiStudies_state",
+      aiStudies.map((c) => c.id),
+      (id) => aiStudiesCategoryById.get(id),
+    );
 
-// Preserve curriculum progression on first pass only. Don't stomp
-// restored order/pointer on every later load.
-if (!aiStudiesHadSavedState) {
-  state.decks.aiStudies.order = aiStudies.map((c) => c.id);
-  state.decks.aiStudies.pointer = 0;
-  state.decks.aiStudies._save();
-}
+    // Preserve curriculum progression on first pass only. Don't stomp
+    // restored order/pointer on every later load.
+    if (!aiStudiesHadSavedState) {
+      state.decks.aiStudies.order = aiStudies.map((c) => c.id);
+      state.decks.aiStudies.pointer = 0;
+      state.decks.aiStudies._save();
+    }
 
+    state.decks.aiSystems = new Deck(
+      "drillset_aiSystems_state",
+      aiSystems.map((c) => c.id),
+      (id) => aiSystemsCategoryById.get(id),
+    );
 
     renderHomeStats();
   }
@@ -445,6 +457,9 @@ if (!aiStudiesHadSavedState) {
     document.getElementById("stat-aiStudies").textContent = deckStatLine(
       state.decks.aiStudies,
     );
+    document.getElementById("stat-aiSystems").textContent = deckStatLine(
+      state.decks.aiSystems,
+    );
   }
 
   // ============================================================
@@ -460,6 +475,7 @@ if (!aiStudiesHadSavedState) {
     "estimation",
     "debugging",
     "aiStudies",
+    "aiSystems",
   ];
 
   function showView(name) {
@@ -479,6 +495,8 @@ if (!aiStudiesHadSavedState) {
       renderDebugScenario(state.decks.debugging.current());
     if (name === "aiStudies")
       aiStudiesDeckUI.render(state.decks.aiStudies.current());
+    if (name === "aiSystems")
+      aiSystemsDeckUI.render(state.decks.aiSystems.current());
     window.scrollTo(0, 0);
   }
 
@@ -1122,9 +1140,9 @@ if (!aiStudiesHadSavedState) {
   }
 
   // ============================================================
-  // SIMPLE Q&A DECKS (ML / Cloud / Leadership)
-  // These three views share an identical shape: a category pill, a
-  // question, a reveal-able answer, and retry-later/next controls.
+  // SIMPLE Q&A DECKS
+  // These views share an identical shape: a category pill, a question,
+  // a reveal-able answer, and retry-later/next controls.
   // Rather than tripling near-identical code, wire each one up from a
   // single factory keyed by its DOM id prefix.
   // ============================================================
@@ -1202,6 +1220,11 @@ if (!aiStudiesHadSavedState) {
     "aiStudies",
     () => state.aiStudies,
     () => state.decks.aiStudies,
+  );
+  const aiSystemsDeckUI = initSimpleDeck(
+    "aiSystems",
+    () => state.aiSystems,
+    () => state.decks.aiSystems,
   );
 
   // ============================================================

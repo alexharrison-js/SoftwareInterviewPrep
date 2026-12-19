@@ -61,7 +61,7 @@
           <p class="eyebrow">Interview drills · senior engineering track</p>
           <h1>Pick a deck.</h1>
           <p class="home-sub">
-            Eight interview tracks, one goal: senior-level engineering judgment
+            Nine interview tracks, one goal: senior-level engineering judgment
             under pressure.
           </p>
         </div>
@@ -149,6 +149,16 @@
               transformers → LLM systems → RAG → agents → inference → safety.
             </span>
             <span class="deck-meta" id="stat-aiStudies"></span>
+          </button>
+
+          <button class="deck-card" data-target="aiSystems">
+            <span class="deck-tab">09</span>
+            <span class="deck-title">AI Systems</span>
+            <span class="deck-desc">
+              Explore the infrastructure and architecture behind production AI
+              systems, from GPU capacity to distributed training.
+            </span>
+            <span class="deck-meta" id="stat-aiSystems"></span>
           </button>
         </nav>
 
@@ -397,6 +407,46 @@
           </button>
 
           <button class="btn btn-primary" id="aiStudiesNextBtn" hidden>
+            Next card →
+          </button>
+        </div>
+      </section>
+
+      <!-- ============ AI SYSTEMS VIEW ============ -->
+      <section class="view view-drill" id="view-aiSystems" hidden>
+        <div class="deck-header">
+          <button class="back-btn" data-back>← Decks</button>
+          <div class="deck-header-title">AI Systems Drill</div>
+          <span class="stage-pill" id="aiSystemsCategoryPill">
+            GPU Infrastructure
+          </span>
+        </div>
+
+        <div class="card-stack" id="aiSystemsStack">
+          <article class="card" id="aiSystemsCard">
+            <div class="card-tab">AI SYSTEMS</div>
+            <div class="card-scroll">
+              <p class="q-desc q-desc-large" id="aiSystemsQuestion">
+                Question
+              </p>
+              <div class="solution-zone" id="aiSystemsAnswerZone" hidden>
+                <div class="solution-head">
+                  <span class="solution-label">Answer</span>
+                </div>
+                <p class="answer-text" id="aiSystemsAnswer"></p>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="action-bar">
+          <button class="btn btn-secondary" id="aiSystemsShowAnswerBtn">
+            Show answer
+          </button>
+          <button class="btn btn-ghost" id="aiSystemsRetryBtn" hidden>
+            Retry later
+          </button>
+          <button class="btn btn-primary" id="aiSystemsNextBtn" hidden>
             Next card →
           </button>
         </div>

@@ -2,7 +2,7 @@
 
 Live Demo: https://alexharrison-js.github.io/SoftwareInterviewPrep/
 
-A single-page flashcard app for drilling seven interview tracks:
+A single-page flashcard app for drilling nine interview tracks:
 
 1. **DSA** — LeetCode-style problems → pick the right pattern/data-structure → view a reference solution in Python, Java, TypeScript, JavaScript, C++, or Go, then quiz yourself on its time/space complexity.
 2. **System Design** — open-ended design prompts with staged follow-up questions, model answers, and an architecture diagram (rendered with Mermaid).
@@ -11,8 +11,10 @@ A single-page flashcard app for drilling seven interview tracks:
 5. **Engineering Leadership** — the senior/staff-level judgment questions almost nobody studies: de-risking migrations, build vs buy, mentorship, tradeoffs, prioritization.
 6. **Back-of-Envelope Estimation** — traffic, storage, bandwidth, cost, and latency math, the numeric-reasoning skill system design interviews test explicitly.
 7. **Production Debugging** — multi-step diagnostic scenarios for real ML/cloud incidents (GPU OOMs, K8s crash loops, model drift, Kafka lag): pick what to check first, then follow the trail through 2-3 stages to a root-cause writeup.
+8. **AI Studies** — a deep AI engineering curriculum spanning foundations, neural networks, transformers, LLM systems, RAG, agents, inference, and safety.
+9. **AI Systems** — AI infrastructure and architecture flashcards, including GPU capacity and distributed training.
 
-All seven share the same "retry later" mechanic: mark a card to review again and it resurfaces after 5 other cards.
+All nine share the same "retry later" mechanic: mark a card to review again and it resurfaces after 5 other cards.
 
 **Every card in every deck is quizzed with no repeats until you've seen the whole deck once** — and this is genuinely persistent, not just per-session: each deck's shuffled draw order, your current position in it, your retry queue, and your correct/incorrect stats are all saved to the browser's `localStorage` after every single card. Close the tab, reopen it days later, even restart the browser — as long as you're on the same device/browser profile and haven't cleared site data, you resume exactly where you left off with zero repeats, because the app reloads that saved state instead of starting a fresh shuffle. The home screen shows this directly for every deck (e.g. "42/232 seen this pass"), so you can see your saved progress rather than just trust that it's there. Once a full pass is complete, the deck reshuffles for the next lap (an intentional spaced-repetition cycle, not a bug) — and since nothing is seeded, that reshuffle (and any fresh session with `localStorage` cleared) gets its own independent order rather than replaying a fixed sequence.
 
@@ -65,6 +67,7 @@ This ships with a **curated, hand-verified set** rather than an exhaustive scrap
 - `data/leadership.json` — **38 cards** across 8 categories of open-ended senior/staff judgment questions with a model reasoning framework, not a single "correct" answer.
 - `data/estimation.json` — **16 cards** across 4 categories (Traffic & Throughput, Storage & Bandwidth, Compute & Cost, Latency & Capacity) — back-of-envelope numeric reasoning with a fully worked answer showing the estimation technique, not just a final number.
 - `data/debugging.json` — **10 multi-stage scenarios** across ML Infrastructure and Cloud Infrastructure — a realistic incident (GPU OOM, K8s crash loop, Kafka lag, model drift, NCCL hang, etc.), 2-3 stages of "what do you check/do next" multiple choice with an explanation per stage, ending in a full root-cause-and-fix writeup.
+- `data/ai_systems.json` — AI Systems flashcards using the same `{ "id": ..., "category": ..., "question": ..., "answer": ... }` shape.
 
 Getting to a genuine 500 hand-verified DSA problems (500 × 6 languages = 3,000 individually-correct code snippets) is a much larger undertaking than fits in one sitting responsibly — the risk of quietly shipping subtly-wrong solutions goes up fast if that gets rushed. Every problem added so far has been syntax-validated (Python compiles, JavaScript parses) as part of the build process; ask for more in a specific pattern/category at any time and they'll keep being added incrementally in the same verified way.
 
@@ -72,7 +75,7 @@ Getting to a genuine 500 hand-verified DSA problems (500 × 6 languages = 3,000 
 
 Each deck keeps a persistent shuffled "bag" of every card's id in `localStorage`, saved after every single card shown — not just on some periodic checkpoint. Advancing to the next card draws from that bag until every card has been shown exactly once, then reshuffles a fresh bag for the next lap. Because the saved state includes the bag's current order _and_ your exact position in it (plus the retry queue and correct/incorrect stats), reopening the app — even in a brand new tab, even after fully closing the browser — reloads that saved state instead of starting over, so you resume with zero repeats exactly where you left off. This is genuine cross-session persistence via `localStorage` (which survives tab/browser close, unlike `sessionStorage`), not just an in-memory guarantee that resets on reload. The home screen's "X/Y seen this pass" stat line reads directly from this saved state, so you can visually confirm it's working rather than just trusting it.
 
-For DSA, ML, Cloud, Leadership, and Estimation, cards are also grouped by category before shuffling — DSA by `correctPattern`, the others by `category` — and the bag-building algorithm interleaves those groups (weighted by how many cards remain in each) so you don't get several same-topic cards in a row by chance, while still guaranteeing every card appears exactly once per lap. System Design and Debugging aren't grouped since each entry is already a distinct scenario/topic.
+For DSA, ML, Cloud, Leadership, Estimation, and AI Systems, cards are also grouped by category before shuffling — DSA by `correctPattern`, the others by `category` — and the bag-building algorithm interleaves those groups (weighted by how many cards remain in each) so you don't get several same-topic cards in a row by chance, while still guaranteeing every card appears exactly once per lap. System Design and Debugging aren't grouped since each entry is already a distinct scenario/topic.
 
 Because nothing is seeded, a fresh browser profile (or `localStorage` cleared) gets its own independent shuffle order rather than replaying a fixed sequence — but within one browser profile, that shuffle order and position are exactly what persists.
 
