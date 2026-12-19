@@ -1354,5 +1354,221 @@
     "question": "What specifically falls under 'post-training,' and why is it usually described as multiple distinct steps rather than one?",
     "answer": "Post-training typically includes supervised fine-tuning (SFT) on curated instruction-response examples to teach the desired response format/style, followed by preference-based alignment (like RLHF or DPO) that further shapes behavior using human (or AI) preference judgments between candidate outputs, and often additional safety/red-teaming-driven tuning passes. These are usually treated as distinct steps because each uses a different kind of data and training signal (demonstrations vs. preference comparisons vs. safety-specific adversarial examples), and separating them lets teams iterate on and debug each concern independently rather than conflating them into one undifferentiated 'fine-tuning' step.",
     "id": 226
+  },
+  {
+    "id": 2001,
+    "category": "LLM Application Architecture",
+    "question": "What are the main layers of a typical production LLM application architecture?",
+    "answer": "Client or API layer; an application backend that orchestrates the request; a context-assembly step (system prompt, retrieved documents, memory, tool results); a model gateway that handles keys, quotas, routing and fallbacks; one or more models; input and output guardrails; and cross-cutting caching, tracing and evaluation. The model call is usually the smallest part of the system. Most engineering effort goes into context assembly, reliability, cost control and measuring quality."
+  },
+  {
+    "id": 2002,
+    "category": "LLM Application Architecture",
+    "question": "Workflows vs agents: which should you build first, and why start with the simplest option?",
+    "answer": "A workflow orchestrates LLM calls along code paths you define in advance (prompt chaining, routing, parallel calls). An agent lets the model decide the next step and which tools to call in a loop. Start with the simplest thing that works: a single well-prompted call, then a fixed workflow, and only then an agent when the path genuinely cannot be predetermined. Agents cost more tokens and latency, are harder to test and debug, and fail in less predictable ways, so you should only pay that price when the flexibility is needed."
+  },
+  {
+    "id": 2003,
+    "category": "LLM Application Architecture",
+    "question": "What is an agentic system, and what is its core loop?",
+    "answer": "A system where an LLM decides what to do next and acts through tools rather than only producing text. The core loop is: observe the current state and context, plan or choose an action (a tool call or a final answer), execute the tool, append the result to context, and repeat until a stop condition is met. State must be persisted, tool access should be scoped, and the loop needs hard limits, because the model's own judgement is not a reliable stopping rule."
+  },
+  {
+    "id": 2004,
+    "category": "LLM Application Architecture",
+    "question": "What are agent step limits and stop conditions, and why are they mandatory in production?",
+    "answer": "Hard bounds on an agent run: a maximum number of steps, a wall-clock timeout, and a token or cost budget, plus explicit stop conditions such as the model returning a final answer or a tool signalling completion. Without them an agent can loop on a failing tool, repeat near-identical calls, or run up cost. When a limit is hit, terminate and return a partial result or escalate to a human, and detect repeated identical tool calls to stop obvious loops early."
+  },
+  {
+    "id": 2005,
+    "category": "LLM Application Architecture",
+    "question": "When should an agent require human approval, and how is it implemented?",
+    "answer": "Require approval for actions that are hard to undo or have external consequences: sending messages, spending money, deleting or modifying data, changing permissions, or anything touching production. Implement it by letting the agent propose the action, pausing the run and persisting state, showing a human the exact action and arguments, and resuming only after explicit approval. Low-risk read-only actions can run automatically. Treat approval as a policy enforced in code, not as an instruction in the prompt."
+  },
+  {
+    "id": 2006,
+    "category": "LLM Application Architecture",
+    "question": "What is MCP (Model Context Protocol) and what problem does it solve?",
+    "answer": "An open standard for connecting AI applications to external tools and data. An MCP client inside the host application talks to MCP servers, which expose tools (actions), resources (data) and prompts over JSON-RPC, typically via stdio locally or HTTP remotely. It replaces one-off custom integrations for every app-and-tool pair (the N times M problem) with one protocol. Security still matters: servers are a trust boundary, tool descriptions can carry injected instructions, and access should be least-privilege with user consent for sensitive actions."
+  },
+  {
+    "id": 2007,
+    "category": "LLM Application Architecture",
+    "question": "What are structured outputs with JSON schemas, and why use them instead of asking for JSON in the prompt?",
+    "answer": "You supply a JSON schema and the API constrains generation so the output conforms to it (valid JSON, required fields, correct types and enums). Prompt-only JSON can still produce malformed output, extra prose or missing fields, forcing brittle parsing and retries. Schema-constrained output makes downstream code reliable, but it guarantees shape, not truth: values can still be wrong, so you still validate semantics and handle refusals or truncated output."
+  },
+  {
+    "id": 2008,
+    "category": "LLM Application Architecture",
+    "question": "How do memory systems work in LLM applications (short-term vs long-term)?",
+    "answer": "Short-term memory is what sits in the context window: recent conversation turns, tool results and working notes, managed by trimming or summarizing as it grows. Long-term memory is stored outside the model (a database or vector store) and retrieved into context when relevant. Key decisions are what to write (not everything), how to retrieve (recency, similarity, importance), how to update or expire stale facts, and how to protect privacy, since remembered data is persistent and can be injected back into prompts."
+  },
+  {
+    "id": 2009,
+    "category": "LLM Application Architecture",
+    "question": "What are the common multi-agent architectures, and what are their trade-offs?",
+    "answer": "Orchestrator-worker (a lead agent delegates subtasks to specialists and merges results), sequential pipelines or handoffs (each agent passes output to the next), and critic or debate setups (one agent produces, another reviews). They help when subtasks are parallel, need different tools, or benefit from separate focused contexts. Costs are multiplied tokens and latency, errors compounding across handoffs, and harder debugging, so you need per-run budgets, iteration caps on review loops, and full traces of inter-agent messages."
+  },
+  {
+    "id": 2010,
+    "category": "LLM Application Architecture",
+    "question": "What is model routing, and how do you route easy tasks to cheaper models safely?",
+    "answer": "Choosing which model handles each request based on difficulty, task type, latency or cost. Approaches include rules by task type, a small classifier that predicts difficulty, or a cascade that tries a cheap model first and escalates if a confidence or quality check fails. Do it safely by evaluating the routed system end to end on a golden dataset, tracking quality and cost per route, and monitoring for drift, since a router that sends hard queries to a weak model silently degrades quality."
+  },
+  {
+    "id": 2011,
+    "category": "LLM Application Architecture",
+    "question": "What are the trade-offs between small and large models?",
+    "answer": "Large models are more capable on complex reasoning, ambiguous instructions and long-tail inputs, but cost more per token, add latency and need more GPU memory. Small models are cheaper, faster, easier to self-host and often good enough for narrow, well-defined tasks like classification, extraction or routing, especially after fine-tuning or distillation. Decide empirically: define the task, build an eval set, and pick the smallest model that meets the quality bar, optionally using a small model by default and escalating to a large one."
+  },
+  {
+    "id": 2012,
+    "category": "LLM Application Architecture",
+    "question": "What is context engineering, and how does it differ from prompt engineering?",
+    "answer": "Context engineering is deciding what information goes into the model's context window at each step and how it is arranged: instructions, retrieved documents, memory, tool definitions and results, examples, and conversation history, with trimming, summarizing and ordering to fit the budget. Prompt engineering focuses on wording the instructions. In agentic systems the context changes every step, so managing it (what to include, compact or drop) is usually the bigger lever on quality, cost and latency than phrasing."
+  },
+  {
+    "id": 2013,
+    "category": "AI Performance & Cost",
+    "question": "How do tokens determine your LLM bill?",
+    "answer": "Providers charge per token, with separate prices for input and output tokens, and output tokens are usually more expensive. Every call re-sends the system prompt, conversation history, retrieved documents and tool definitions, so cost grows with context size, not just the question length. Long agent loops multiply this because each step re-sends the accumulated context. Cached input tokens are typically discounted. Estimate cost as input tokens times input price plus output tokens times output price, per call, then multiplied by calls per task."
+  },
+  {
+    "id": 2014,
+    "category": "AI Performance & Cost",
+    "question": "What is a token budget per request, and how do you enforce it?",
+    "answer": "A cap on the tokens a single request may consume, split between input and output. Enforce it by trimming or summarizing history, limiting retrieved chunks (top-k and chunk size), truncating large tool results, setting max output tokens, and capping steps for agents. Add per-user or per-tenant budgets at the gateway so one heavy user or runaway loop cannot dominate spend. Make the behaviour on hitting the budget explicit: truncate, degrade to a cheaper model, or return a clear error."
+  },
+  {
+    "id": 2015,
+    "category": "AI Performance & Cost",
+    "question": "How do you measure and manage cost per query and cost per user?",
+    "answer": "Log tokens in and out, model used, tool calls, retrieval and infrastructure cost per request, and attribute them to a user, tenant and feature. Track averages and tail percentiles (p95, p99), because a few long agent runs often dominate spend. Cost per user is cost per query times usage frequency, which feeds pricing and unit economics. Levers: caching, smaller models for easy tasks, shorter context, output limits, and per-user quotas."
+  },
+  {
+    "id": 2016,
+    "category": "AI Performance & Cost",
+    "question": "What is prompt caching, and how do you structure prompts to benefit from it?",
+    "answer": "The provider reuses the already-computed key-value attention state for a repeated prompt prefix, so repeated input is cheaper and faster. It only works on an exact matching prefix, so put stable content first (system prompt, tool definitions, reference documents, examples) and variable content last (the user's question). Cache entries expire after a short time, so benefit depends on request frequency. Putting a timestamp or per-user ID at the start of the prompt breaks the prefix and defeats the cache."
+  },
+  {
+    "id": 2017,
+    "category": "AI Performance & Cost",
+    "question": "What is semantic caching, and what are its risks compared with exact-match and prompt caching?",
+    "answer": "Semantic caching stores past question and answer pairs keyed by embedding and returns a stored answer when a new query is similar enough, skipping the model call entirely. It saves the most cost and latency but is the riskiest cache: a similarity threshold that is too loose returns a wrong answer for a subtly different question, answers can go stale, and cached responses containing personal data can leak across users unless keyed by tenant and permissions. Tune the threshold on real traffic and apply it only to low-risk, repetitive queries."
+  },
+  {
+    "id": 2018,
+    "category": "AI Performance & Cost",
+    "question": "What is time to first token (TTFT), and what determines it?",
+    "answer": "The delay between sending a request and receiving the first generated token, which dominates how responsive a streaming chatbot feels. It is made up of network time, queueing, and prefill, where the model processes the whole prompt. TTFT grows with prompt length and server load. Reduce it with shorter prompts, prompt caching, a closer region, a smaller model and adequate serving capacity. It is distinct from inter-token latency, the speed of generation after the first token."
+  },
+  {
+    "id": 2019,
+    "category": "AI Performance & Cost",
+    "question": "What is the difference between latency and throughput in LLM serving, and how do they trade off?",
+    "answer": "Latency is how long one request takes (time to first token plus generation time). Throughput is how much work the system completes overall, usually tokens per second across all requests. Batching more requests together raises GPU utilization and throughput but makes each request wait longer, so tuning is a trade-off driven by your product's latency target. Interactive chat prioritizes low latency; offline jobs like bulk summarization should maximize throughput."
+  },
+  {
+    "id": 2020,
+    "category": "RAG & Retrieval",
+    "question": "How do chunk size and chunk overlap affect RAG quality?",
+    "answer": "Chunks that are too large dilute the embedding and waste context tokens; chunks that are too small lose surrounding meaning so retrieved passages are not self-contained. Overlap (for example 10 to 20 percent) prevents an answer from being split across a boundary. Prefer splitting on natural structure such as headings and paragraphs. There is no universal best size: tune chunk size, overlap and top-k against retrieval metrics on your own eval set."
+  },
+  {
+    "id": 2021,
+    "category": "RAG & Retrieval",
+    "question": "What is hybrid search, and why combine keyword and vector search?",
+    "answer": "Hybrid search runs keyword search (BM25 or an inverted index) and vector similarity search in parallel and merges the results, often with reciprocal rank fusion or a learned ranker. Vector search captures meaning and paraphrases but can miss exact identifiers, error codes, names and rare terms; keyword search is the opposite. Combining them is more robust than either alone across varied queries."
+  },
+  {
+    "id": 2022,
+    "category": "RAG & Retrieval",
+    "question": "What is reranking in a retrieval pipeline, and why is it a separate stage?",
+    "answer": "A second stage that re-scores the top candidates from a fast first-stage retriever using a more accurate but slower model, typically a cross-encoder that reads the query and each passage together. First-stage retrieval must scan millions of items cheaply, while reranking only scores maybe 20 to 100 candidates. This improves precision, so the few chunks placed in the prompt are the most relevant, at the cost of added latency and compute."
+  },
+  {
+    "id": 2023,
+    "category": "RAG & Retrieval",
+    "question": "What is permission-aware retrieval, and why can't you rely on the LLM to enforce access control?",
+    "answer": "Retrieval that only returns documents the requesting user is authorized to see. Store ACL or ownership metadata with each chunk and filter by the user's permissions inside the retrieval query itself. You cannot rely on the model to withhold restricted content because anything placed in the prompt has already been exposed to the model and can be revealed through ordinary or adversarial questions. Enforce access before generation, and carry the same filters through caches and logs."
+  },
+  {
+    "id": 2024,
+    "category": "RAG & Retrieval",
+    "question": "What is citation grounding in RAG answers?",
+    "answer": "Requiring the model to base its answer on the retrieved passages and cite which source supports each claim, with references to specific documents or spans. It lets users verify answers and lets you check automatically that each citation exists in the retrieved context and supports the statement. It reduces hallucination but does not eliminate it, so combine it with faithfulness evaluation and an explicit instruction to say 'not found' when the context lacks the answer."
+  },
+  {
+    "id": 2025,
+    "category": "AI Reliability",
+    "question": "What are faithfulness and groundedness in LLM evaluation?",
+    "answer": "Faithfulness (or groundedness) measures whether every claim in an answer is supported by the provided context, such as the retrieved documents. It is different from answer relevance (does it address the question) and from factual correctness in the world. A RAG answer can be relevant but unfaithful if it adds claims not in the sources. Measure it by decomposing the answer into claims and checking each against the context with an LLM judge or human review."
+  },
+  {
+    "id": 2026,
+    "category": "AI Reliability",
+    "question": "What is a golden dataset in LLM evaluation, and how do you build one?",
+    "answer": "A curated set of representative inputs with known-good outputs or clear scoring criteria, used as the fixed yardstick for every change. Build it from real production queries, include common cases, hard edge cases and past failures, label with domain experts, and version it. Keep a held-out portion that is never used for tuning, refresh it as usage changes, and keep it small enough to run frequently."
+  },
+  {
+    "id": 2027,
+    "category": "AI Reliability",
+    "question": "How do you use an LLM as a judge, and why must it be checked against human labels?",
+    "answer": "A strong model scores outputs against a written rubric, which scales evaluation of open-ended quality. Judges have biases such as favoring longer answers, favoring the first option shown, and favoring their own style. Validate by having humans label a sample, measuring agreement with the judge (for example Cohen's kappa), and re-checking periodically. Use specific rubrics, binary or narrow scales, and randomized order, and do not trust an unvalidated judge as a release signal."
+  },
+  {
+    "id": 2028,
+    "category": "AI Reliability",
+    "question": "Why run regression tests on every prompt change?",
+    "answer": "Prompts, models and retrieval settings interact in non-obvious ways, so an edit that fixes one case can quietly break others. Treat prompts like code: version them, and on every change run the eval suite and compare against the current production version, tracking per-category results and not only the average. Include previously fixed bugs as permanent test cases. Model version upgrades should trigger the same suite, since provider updates change behavior."
+  },
+  {
+    "id": 2029,
+    "category": "AI Reliability",
+    "question": "What does it mean to use evals as the release gate?",
+    "answer": "A prompt, model, retrieval or tool change cannot ship unless it passes defined thresholds on the evaluation suite, such as meeting or beating the production version on quality metrics and staying within latency and cost limits. Wire evals into CI so the check is automatic. After passing, use staged rollout and monitor live signals, because offline evals are an imperfect proxy. A gate turns 'seems better' into an explicit, repeatable decision."
+  },
+  {
+    "id": 2030,
+    "category": "AI Reliability",
+    "question": "What is error analysis on real traces, and why is it the first step in improving an AI system?",
+    "answer": "Reading a sample of real production traces (inputs, retrieved context, tool calls, outputs) and categorizing why failures happened, such as retrieval missed the document, wrong tool chosen, ambiguous instruction or bad formatting. Count the categories to find the most frequent or costly failure modes, then fix those first and turn them into eval cases. It prevents guessing and building metrics for problems you do not actually have, and it needs tracing that captures every step of a run."
+  },
+  {
+    "id": 2031,
+    "category": "AI Security",
+    "question": "What is data poisoning in ML and LLM systems?",
+    "answer": "An attack or accident where malicious or corrupted data enters the training, fine-tuning or retrieval data so the model behaves incorrectly, including backdoors that trigger on a specific phrase. In RAG, poisoned documents in the knowledge base can steer answers or carry injected instructions. Mitigate with data provenance and access control on ingestion, validation and anomaly checks, deduplication, auditing sources, evaluating for backdoor-style behavior, and being cautious with scraped or user-contributed content."
+  },
+  {
+    "id": 2032,
+    "category": "AI Security",
+    "question": "What is the lethal trifecta in AI agent security?",
+    "answer": "The dangerous combination of three capabilities in one agent: access to private data, exposure to untrusted content (web pages, emails, documents), and the ability to communicate externally. An attacker can plant instructions in the untrusted content that make the agent read private data and send it out. Because models cannot reliably separate instructions from data, the fix is architectural: remove at least one leg, for example by blocking outbound channels, isolating untrusted content in a sandboxed sub-agent, or requiring human approval for external actions."
+  },
+  {
+    "id": 2033,
+    "category": "AI Security",
+    "question": "What does least-privilege access for tools mean for an AI agent?",
+    "answer": "Give the agent only the specific tools, scopes and data it needs for the task, with the narrowest permissions: read-only where possible, scoped API keys, per-user credentials instead of a shared admin key, and allow-listed domains or resources. Run actions with the end user's permissions, not the agent's own broad identity. This limits blast radius when the model is tricked by prompt injection or makes a mistake, since the agent cannot do what it was never allowed to do."
+  },
+  {
+    "id": 2034,
+    "category": "AI Security",
+    "question": "What is PII redaction in LLM applications, and where should it be applied?",
+    "answer": "Detecting and removing or masking personal data (names, emails, phone numbers, account numbers) before it is sent to a model provider, written to logs or traces, stored in caches or used for training. Apply it at the boundary: on inputs before the model call, on stored prompt logs and traces, and optionally on outputs. Use reversible tokenization if the answer needs the original values restored. Redaction is imperfect, so combine it with access control, retention limits and provider data-handling agreements."
+  },
+  {
+    "id": 2035,
+    "category": "AI Reliability",
+    "question": "What should tracing and prompt logs capture for an LLM application?",
+    "answer": "For every request: the full prompt as sent, model and parameters, retrieved chunks, each tool call with arguments and result, the response, token counts, latency per step, cost and any user feedback, all linked by a trace ID across the multi-step run. This makes failures replayable and feeds error analysis and evals. Balance it with privacy (redact PII), sampling for volume, and retention limits."
+  },
+  {
+    "id": 2036,
+    "category": "AI Reliability",
+    "question": "How do timeouts, retries and circuit breakers apply to LLM API calls?",
+    "answer": "Set explicit timeouts because generation can be slow and long-tailed. Retry transient failures (rate limits, 5xx, timeouts) with exponential backoff and jitter, honoring retry-after headers, and make retried operations idempotent so a repeated call with side effects is safe. Use a circuit breaker per provider or model so a degraded dependency fails fast, then fall back to a secondary model or provider. Put a total deadline across retries so a user is not left waiting."
   }
 ]
