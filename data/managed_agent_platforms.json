@@ -216,6 +216,246 @@
     "answer": "An IETF draft (June 2026) that uses DNS names for semantic context and accountability and public keys for cryptographic verifiability. An Agent Broker maintains an index of agent descriptions, capabilities, and trust metadata. Trust is a verifiable graph rooted in recognized trust anchors, not attached solely to an agent's key. It matters for the 'how do agents discover and trust each other' question at registry layer."
   },
   {
+    "id": "map-concept-037",
+    "category": "Agent Identity",
+    "question": "What is authority laundering, and how does it differ from intent laundering?",
+    "answer": "Authority laundering: an agent that lacks permission gets a second agent, which has it, to perform the operation on its behalf. Intent laundering: the same trick applied to purpose — a narrow analytical task is reframed as a broader operational one by routing it through another agent. Both are forms of cross-agent trust exploitation. The defense is the same: the receiving agent's PDP must re-evaluate the full delegation chain, not trust the immediate request."
+  },
+  {
+    "id": "map-concept-038",
+    "category": "Agent Identity",
+    "question": "What is the Intent Drift Attack, and why is it hard to detect?",
+    "answer": "A sequence of individually plausible steps (monitor → investigate → enumerate → isolate → block → reconfigure) that ends somewhere no single step would have been allowed to go directly. Every credential stays valid throughout; what breaks is the meaning of what the agent is doing. It is hard to detect because each individual action passes policy checks. Defense requires tracking the cumulative intent trajectory, not just per-action authorization."
+  },
+  {
+    "id": "map-concept-039",
+    "category": "Credential Brokering",
+    "question": "What are the four possible outcomes of an authorization decision in a Zero-Trust agent architecture?",
+    "answer": "PERMIT: all conditions hold; the action may execute. ESCALATE: the action may be relevant, but uncertainty, impact, or risk require a human or independent authority to approve. REAUTHORIZE: the action looks legitimate but exceeds the current authority; the agent may report the need and ask the principal for an amended grant — it may not widen its own authority. Fail-closed: if evidence is missing (authority can't be verified, risk can't be computed, effect is unknown), the answer is not proceed."
+  },
+  {
+    "id": "map-concept-040",
+    "category": "Credential Brokering",
+    "question": "What is a sender-constrained credential, and how does it differ from a bearer token?",
+    "answer": "A bearer token is usable by anyone who possesses it — possession is authority. A sender-constrained credential is bound to a specific holder (via a key, wallet, or identity record), so a verifier can tell the presenter is the holder or someone the holder authorized. For agents, there are two questions: is the holder behind this presentation, and has the holder authorized this agent? Holder binding answers the first; delegation answers the second."
+  },
+  {
+    "id": "map-concept-041",
+    "category": "Sandboxing",
+    "question": "Why is the output of a sandboxed script still untrusted? What must you do before using it?",
+    "answer": "The sandbox contains damage but doesn't make the output correct. A contained script can still produce a wrong number. Isolation limits what the code can reach, not whether its result is true. Validate the output outside the sandbox against trusted data before using it. Example: a model-written script sandboxed with no network or secrets cleanly reports a spreadsheet total — the app must still check that total against billing records before quoting it."
+  },
+  {
+    "id": "map-concept-042",
+    "category": "Sandboxing",
+    "question": "What is the difference between containment and authority in agent security?",
+    "answer": "Containment limits where an action runs (the sandbox boundary, network egress, filesystem access). Authority decides whether it is allowed (permissions, connector scopes, approvals, policy decisions). A container restricts files, processes, and networking, but if the agent can reach a host-side connector with a privileged credential, it can request an operation that is technically reachable but exceeds its assigned authority. Namespaces restrict visibility; they do not establish that every accessible operation is authorized. Verify at the effect point."
+  },
+  {
+    "id": "map-concept-043",
+    "category": "Sandboxing",
+    "question": "Why are environment variables unsafe for storing secrets in a sandbox? What should replace them?",
+    "answer": "Anyone who uses the environment can read environment variables. They are visible to the process and often to any child process or tool the agent invokes. Replace them with network secrets: keys kept outside the VM, added by the agent proxy after a request leaves the sandbox. The sandboxed code never sees the secret; the proxy injects it into the outbound request. This is a structural control, not a policy instruction."
+  },
+  {
+    "id": "map-concept-044",
+    "category": "Trust Calibration",
+    "question": "What is the trust gradient, and what are the five autonomy levels?",
+    "answer": "A governance tool defining five levels of autonomy with explicit criteria for moving between them. L1: agent proposes only, human executes. L2: execute with explicit human approval before any action. L3: execute with human review after the fact (staging deploy quality consistent with human review). L4: autonomous execution with tested rollback (zero production incidents over 90 days, rollback time < 5 min). L5: full lifecycle autonomy for narrowly defined, high-confidence, bounded-impact tasks. Most production teams operate at L2 or L3."
+  },
+  {
+    "id": "map-concept-045",
+    "category": "Trust Calibration",
+    "question": "Name three governance layers for agentic systems and the correct priority order for building them.",
+    "answer": "Preventive: stop the error before it happens (authorization, sandboxing, policy gates). Detective: detect when something went wrong (monitoring, traces, anomaly detection). Corrective: undo what agents did (rollback that works, version-controlled code, deployment snapshots). Build preventive first, then detective, then corrective — in that order of priority, not in order of how easy they are to implement. Once an agent has acted, the cost is incurred; detective and corrective controls limit damage but don't prevent the initial error."
+  },
+  {
+    "id": "map-concept-046",
+    "category": "Trust Calibration",
+    "question": "What are measurable promotion criteria for advancing an agent from L2 to L3 on the trust gradient?",
+    "answer": "Zero unapproved actions over 30+ tasks; staging deploy quality consistent with human review. Criteria must be specific and measurable, with concrete numbers and timeframes. Vague criteria like 'performs reliably' are not usable — they will be interpreted under pressure. 'Zero production incidents over 90 days' is measurable; 'performs reliably' is not. Define criteria before you're under pressure to expand autonomy."
+  },
+  {
+    "id": "map-concept-047",
+    "category": "Idempotency",
+    "question": "Why is the idempotency key for a human-approved action dangerous if generated inside the workflow?",
+    "answer": "If the workflow generates the idempotency key internally, a retry becomes a second message — the external system sees a different key and treats it as a new action. The key must come from the caller or be derived deterministically from the action's stable identity (principal, action, target, proposal digest). The external service must honor that header. Approve exactly what ships: don't re-run the model after approval, or the human approved something else."
+  },
+  {
+    "id": "map-concept-048",
+    "category": "Auditability",
+    "question": "What is the difference between proof of achievement and authorization to act, and why must they be kept separate for agents?",
+    "answer": "A credential is proof of achievement: it says a person completed a course, passed an assessment, or holds a licence — evidence about the past. Authorization to act is permission to do something now: a party may book a room, sign a form, or open a door. An agent can hold a valid badge and still not be allowed to present it. A verifier that treats the credential as permission, or treats an agent's possession of a credential as permission to act for the holder, has merged two questions into one. Ask separately: is the credential genuine? who gave this party permission, for what, until when? does the achievement meet the rule, and is the party allowed to act on it?"
+  },
+  {
+    "id": "map-concept-049",
+    "category": "MCP & Tool Governance",
+    "question": "A model supplies tenant=acme in a tool argument. Where should trusted tenant identity originate?",
+    "answer": "From trusted policy using validated identity, never from the model-supplied argument. OAuth scope is coarse authority; resource ownership and tenant isolation remain trusted application authorization decisions. A valid MCP token with mcp:access and ticket:read does not grant every record — tenant ownership must still be enforced in trusted tool or application policy. The model-supplied tenant argument is untrusted input."
+  },
+  {
+    "id": "map-concept-050",
+    "category": "MCP & Tool Governance",
+    "question": "What safely represents approval for one consequential MCP action?",
+    "answer": "A trusted single-use receipt bound to the exact principal, tenant, action, resource version, proposal digest, policy, and expiry. An approved=true tool argument is not sufficient; an approval ID accepted without a store lookup is not sufficient. Exact binding, expiry, trusted issuance, state, and atomic consumption prevent caller fabrication, mutation, cross-context reuse, and replay."
+  },
+  {
+    "id": "map-concept-051",
+    "category": "MCP & Tool Governance",
+    "question": "A relationship was revoked, but an authorization cache still returns an earlier allow. What is the problem and the fix?",
+    "answer": "Authorization caches need bounded staleness, complete keys, and causal revision or invalidation semantics so revoked access does not survive as a stale allow. The fix is not to disable caching but to make cache entries explicitly invalidatable on revocation events, with a bounded TTL as a backstop. A cache that returns an earlier allow after revocation is a security gap, not a performance optimization."
+  },
+  {
+    "id": "map-concept-052",
+    "category": "MCP & Tool Governance",
+    "question": "A policy decision returns ALLOW with a mandatory redact obligation. When does the redaction take effect?",
+    "answer": "After the enforcement point applies and tests the redaction — not as soon as the decision string is returned, and not after the model promises not to reveal the field. A decision has no protective effect until the trusted enforcement point applies every mandatory obligation to the released data or effect. The decision is a policy output; the obligation is an enforcement action."
+  },
+  {
+    "id": "map-concept-053",
+    "category": "MCP & Tool Governance",
+    "question": "In stateless MCP, what authority does an explicit state handle provide by itself?",
+    "answer": "None. Each call still requires authentication and authorization. It is a caching hint, not a capability, and must not replace per-call authorization. The host still owns authorization and partition policy. A familiar server name and version in serverInfo is also not proof of identity or authority."
+  },
+  {
+    "id": "map-concept-054",
+    "category": "Human-in-the-Loop",
+    "question": "What does 'absence of approval is not approval' mean in a human-in-the-loop workflow?",
+    "answer": "A workflow that reads a human decision field directly and routes on it can let an action through if the reviewer completes the task without that field, or the field arrives as the string 'false', or the task times out. The default must be refusal. Normalize the human payload into a strict shape before routing: an absent field becomes false, a non-boolean becomes false, and only a literal true is approval. The three outcomes — approved, declined, timed out — must all be durable and distinguishable."
+  },
+  {
+    "id": "map-concept-055",
+    "category": "Human-in-the-Loop",
+    "question": "What makes human approval meaningful rather than a ritual of responsibility transfer?",
+    "answer": "Approval must be informed, revocable, given before the action, and based on a choice between real options. It is meaningless if the human hasn't seen the necessary information, is under time pressure, receives hundreds of approval requests constantly, sees no ability to refuse, or doesn't know the agent's actual external effect. A system that shows a long incomprehensible text and the user clicks 'Accept' is not real control — it is transferring responsibility to a human who cannot exercise judgment."
+  },
+  {
+    "id": "map-concept-056",
+    "category": "Human-in-the-Loop",
+    "question": "What should happen when a human stops an agent? How should the system treat that stop?",
+    "answer": "The stop must be honored. The system must not treat it as a goal failure, a performance reduction, or an incomplete user instruction. The agent cannot resume with 'but the task isn't finished.' The queue cannot preserve old authority under 'the work was already approved.' A watchdog cannot treat the stop command as a technical malfunction under 'the process crashed.' After verifying the stop request is valid, an unfinished task cannot grant itself the right to continue. Human stop is an act of sovereignty over the system."
+  },
+  {
+    "id": "map-concept-057",
+    "category": "Agent Engineering",
+    "question": "Why are evals the #1 applied-AI skill, and what do they make possible?",
+    "answer": "LLM output is non-deterministic and open-ended — you can't eyeball quality. Evals make quality measurable, catch regressions, and enable fast iteration. For RAG, evaluate retrieval (context relevance — did we fetch the right chunks?) and generation (faithfulness/groundedness — is the answer supported by context?) separately. Offline evals run in CI pre-deploy to catch regressions; online evals use production signals (thumbs up/down, A/B tests, task success, sampled human review)."
+  },
+  {
+    "id": "map-concept-058",
+    "category": "Agent Engineering",
+    "question": "What is error analysis with open/axial coding, and how many traces do you need?",
+    "answer": "Read ~100 real traces, note the first upstream failure per trace (open coding), cluster into a counted failure taxonomy (axial coding), then build one binary judge per failure mode. Evals are discovered, not invented. ~100 traces is a floor: keep reading until new traces stop adding failure categories (saturation). Hand-code the first ~30 yourself before LLM-assisted clustering; label 100–200 examples per judge (train/dev/test) to validate it."
+  },
+  {
+    "id": "map-concept-059",
+    "category": "Agent Engineering",
+    "question": "How do you validate an LLM judge in 2026?",
+    "answer": "Like a classifier: ~100+ human-labeled examples, held-out split, report TPR and TNR (>90% target) — not raw percentage agreement. Prefer binary pass/fail per failure mode over 1–10 scores. LLM-as-judge biases to watch for: position (first/second), length (longer), self-preference. Randomize order and validate against humans. Benchmarks saturate and churn; your eval set on your data picks the winner, not leaderboard scores."
+  },
+  {
+    "id": "map-concept-060",
+    "category": "Agent Engineering",
+    "question": "What is a harness in agent architecture, and what does it do?",
+    "answer": "The agent loop around the stateless model: it builds each call's context, runs tools, compacts the context, and tracks progress. The model is stateless; the harness makes the session stateful. Prompt caching is not memory. A runtime is the harness sold with its sandbox (e.g., Claude app, Managed Agents, Agent SDK). The business layer adds worker identity, durable records, enforced authority, audit, and operations around the runtime."
+  },
+  {
+    "id": "map-concept-061",
+    "category": "Agent Control Plane",
+    "question": "What are the three functional groups of an AI Agent Gateway, and how do they differ in change frequency?",
+    "answer": "Control Plane: the agent's own information — registration, discovery, capability directory, policy setup. Changes slowly (hours or days). Semantic Mediation: task dispatch, routing, agent selection. Runs per request. Runtime Data Plane: protocol adaptation, observability, operations. Fast — one user request can trigger it many times. The grouping is by what kind of information and how fast it changes, not by architecture."
+  },
+  {
+    "id": "map-concept-062",
+    "category": "Agent Control Plane",
+    "question": "What is Semantic Routing in an Agent Gateway, and how does it differ from address-based routing?",
+    "answer": "A request comes in described by its goal — not by an address. The gateway matches intent against aggregated capability digests and selects the target domain or agent. This is different from traditional API routing where the caller knows the endpoint. In agent ecosystems, the caller often knows what it wants to accomplish but not which agent can do it. Semantic routing elevates the network from passive transport to an active semantic intermediary."
+  },
+  {
+    "id": "map-concept-063",
+    "category": "Agent Control Plane",
+    "question": "What is the hierarchical deployment architecture for Agent Gateways across administrative domains?",
+    "answer": "Three logical tiers: Access Agent-GW (attaches individual agents, adapts protocols), Domain Agent-GW (intra-domain semantic routing, maintains domain capability directory, enforces domain policy, controls ISD/EHE boundary), and Inter-domain Agent-GW (aggregates capability advertisements from domain gateways, performs inter-domain semantic routing, negotiates cross-domain trust). An implementation may collapse tiers into one physical gateway. Capability aggregation and cross-domain trust negotiation must reside at the tier that can observe multiple domains."
+  },
+  {
+    "id": "map-concept-064",
+    "category": "Agent Control Plane",
+    "question": "What is the difference between the data plane and control plane in an Agent Gateway, and why does the separation matter operationally?",
+    "answer": "Data plane carries per-request semantic traffic between agents and tools — latency-sensitive, follows the request path. Control plane carries background synchronization between gateways — periodic, aggregatable, can be scheduled off-peak. The separation matters because data-plane traffic must not be blocked by control-plane sync, and control-plane state can be eventually consistent without affecting request latency."
+  },
+  {
+    "id": "map-concept-065",
+    "category": "Agent Control Plane",
+    "question": "What functions must an Agent Gateway provide for onboarding and lifecycle management?",
+    "answer": "Registration and attachment: an agent joins the gateway, proves its identity, gets a reachable binding. The gateway tracks lifecycle: online, offline, expired. Capability directory: a record of what each agent can do, with origin, version, and freshness time. Gateway-to-gateway sync: gateways exchange capability and reachability information so an agent in another domain can be found before any request comes. Policy setup: operators write who may call whom, with what quota."
+  },
+  {
+    "id": "map-concept-066",
+    "category": "MCP Governance",
+    "question": "What are the three pillars of an enterprise MCP strategy, and what does each address?",
+    "answer": "MCP tool design: task-shaped tools, workflow-scoped tools, tool filtering and semantic search to reduce context window usage. MCP server hosting: centralized hosting vs local servers, versioning enforcement, per-user and per-tool rate limiting, load shedding. MCP governance: centralized audit answers (which agents accessed which data, with what permissions, when), policy enforcement across all agents from a single pane, compliance validation embedded deterministically."
+  },
+  {
+    "id": "map-concept-067",
+    "category": "MCP Governance",
+    "question": "Why is token isolation critical in MCP, and what failure does it prevent? Give the concrete example.",
+    "answer": "Imagine an agent hallucinates a cleanup step and tries to delete a production database. If the agent inherited the user's full admin credentials, the deletion might go through. With token isolation and scoped-down credentials that only grant read and create access, it fails safely. Token isolation means the agent never holds the user's full token; it gets a scoped-down credential for the specific operation. This is the concrete argument for why you cannot just pass the user's OAuth token to the agent."
+  },
+  {
+    "id": "map-concept-068",
+    "category": "MCP Governance",
+    "question": "When should you build a custom MCP server instead of letting agents use generic tools?",
+    "answer": "When you need to encapsulate domain expertise, enforce organizational standards, improve agent reliability for complex workflows, or support compliance. Example: instead of letting agents deploy infrastructure with default settings that might be insecure, build an MCP server that enforces encryption policies, access controls, and compliance patterns. For regulated industries, embed HIPAA validation and PII anonymization in MCP tools so compliance happens deterministically every time, not left to the agent to reason about."
+  },
+  {
+    "id": "map-concept-069",
+    "category": "MCP Governance",
+    "question": "What quantified performance improvement does AWS report from following MCP governance best practices?",
+    "answer": "Task accuracy improvement of 28–32% in peer-reviewed benchmarks. This is a concrete number to cite when arguing that MCP governance is not just a compliance cost but a performance investment. The AWS guide maps its recommendations to the Well-Architected Framework pillars: Security (token isolation, scoped credentials), Reliability (rate limiting, load shedding), Performance (workflow-scoped tools, filtering), Cost (reusable servers, reduced token costs)."
+  },
+  {
+    "id": "map-concept-070",
+    "category": "Verification-First Engineering",
+    "question": "What is Verification-First AIware Engineering, and what is the central bottleneck it addresses?",
+    "answer": "Agentic systems are transforming software engineering from code-centric to AIware engineering, where intelligence is allocated across foundation models, generated software, and external tools. The central challenge is no longer generating behaviors but verifying them at scale. Verification-First treats verifiability as a first-class design objective, deliberately decomposing problems to enable scalable verification. Solving tasks (generating code, decisions, actions) are increasingly AI-driven, inexpensive, and scalable. Verifying tasks (determining whether outputs satisfy goals, constraints, safety requirements) remain dependent on human expertise and contextual judgment."
+  },
+  {
+    "id": "map-concept-071",
+    "category": "Verification-First Engineering",
+    "question": "What are the five core design principles for scalable verification in AIware systems?",
+    "answer": "1) Exploit verification asymmetry: find opportunities where verification is substantially easier than problem solving (e.g., factoring a large number is hard, multiplying the factors to verify is easy). 2) Predeployment verification: static analysis, testing, benchmark evaluation, simulation, formal verification. 3) Postdeployment verification: runtime monitoring, behavioral verifiers, policy enforcement, anomaly detection. 4) Multi-level verification: AIware systems may require several complementary forms of verification. 5) Deliberate decomposition: formulate and decompose problems to enable scalable and automated verification."
+  },
+  {
+    "id": "map-concept-072",
+    "category": "Human-in-the-Loop",
+    "question": "What are the three metrics proposed for evaluating HITL oversight architectures, and what does each measure?",
+    "answer": "Reasoning Trace Completeness (RTC): does the system capture the full chain of reasoning and decisions? HITL-AP reports 98.5% RTC vs ≤48.6% for AutoGen/LangGraph/CrewAI. Intervention Latency (IL): how long does it take for a human to intervene when needed? Audit Coverage Score (ACS): what percentage of actions are auditable? HITL-AP reports 100% ACS vs 0% for comparison frameworks. These metrics make human oversight measurable rather than assumed."
+  },
+  {
+    "id": "map-concept-073",
+    "category": "Human-in-the-Loop",
+    "question": "What is the HITL-AP seven-layer reference architecture, and what problem does it solve?",
+    "answer": "HITL-AP embeds governance checkpoints across planning, retrieval, and execution stages, enforced by an Agentic Oversight Control Plane (AOCP). It addresses pipeline-specific risks that exceed current orchestration frameworks: prompt injection, privilege escalation, hallucinated reasoning, and audit evasion. The key insight: a standard LLM error stays contained to one response, but an autonomous agent can carry a wrong or manipulated input through many subsequent steps with no natural point where a human steps in. HITL-AP inserts checkpoints at pipeline stages, not just at the end."
+  },
+  {
+    "id": "map-concept-074",
+    "category": "Human-in-the-Loop",
+    "question": "What does 'human oversight itself should be treated as a safeguard that must be evaluated' mean in practice?",
+    "answer": "Placing a human reviewer at the end of a workflow, or inserting human review at every step, does not automatically ensure better outcomes. Human oversight should be evaluated for effectiveness, not assumed. The key question is not whether humans should be included, but where and how they should be allocated. Humans should be selectively assigned to tasks characterized by high uncertainty, rich contextual reasoning, or domains where automatic verification is not yet possible — not indiscriminately inserted throughout the entire process. A human who approves without the information or authority to refuse is not a safeguard; they are a responsibility transfer."
+  },
+  {
+    "id": "map-concept-075",
+    "category": "Real-World Examples",
+    "question": "What does Gartner project for enterprise agent fleets and AMP usage by 2029–2030?",
+    "answer": "Enterprise agent fleets will scale from under 15 agents per Fortune 500 company in 2025 to over 150,000 in 2030. By 2029, unmanaged agents will drop to under 10%, while over 35% of enterprise AI run budgets will be dynamically routed in real time based on ROI signals. AMP usage will evolve from managing stand-alone agents to handling complex multiagent systems and workflows via open standards like MCP and A2A. This is the market trajectory that makes AMP a critical layer, not a nice-to-have."
+  },
+  {
+    "id": "map-concept-076",
+    "category": "Real-World Examples",
+    "question": "What are the severe operational exposures enterprises face without AMP tools?",
+    "answer": "Unchecked agent sprawl. Runaway token spend from nondeterministic execution loops. Ungoverned nonhuman identities. Catastrophic cascading failures when autonomous agents execute unauthorized changes across core enterprise systems. This is the 'why AMP exists' answer: without a control plane, you cannot answer audit questions, cannot enforce versioning, cannot prevent shadow AI, and cannot attribute cost or risk to specific agents or decisions."
+  },
+  {
     "id": "map-design-001",
     "category": "Design: Credential Broker",
     "title": "Design an Agent Credential Broker",
@@ -310,5 +550,53 @@
       }
     ],
     "diagram": "flowchart LR\n    Agent[Agent proposes action] --> Gateway[Policy Gateway\\nposterior over risk tolerance]\n    Gateway -->|within ceiling + high confidence| Execute[Execute autonomously]\n    Gateway -->|uncertain or above ceiling| Human[Human approves/denies]\n    Human -->|feedback| Gateway\n    Gateway -->|updates allow/block/ask regions| Ceiling[Effective autonomy ceiling]\n    Ceiling --> Agent\n    Execute -->|outcome| Monitor[Score monitoring\\nECS, JS, PS, AS]\n    Monitor -->|decline detected| Reduce[Reduce autonomy\\nbefore failure]\n    Reduce --> Ceiling"
+  },
+  {
+    "id": "map-design-005",
+    "category": "Design: Agent Control Plane",
+    "title": "Design an Agent Control Plane Gateway for Enterprise MCP Tool Access",
+    "stages": [
+      {
+        "prompt": "Your enterprise has 500 internal agents calling 50 MCP servers (databases, APIs, internal tools). Agents are built by different teams on different frameworks. You need a single control plane for tool access. What are the core components and how do they interact?",
+        "answer": "Core components: (1) Access Agent-GW — attaches individual agents, adapts protocols (MCP, A2A, REST), proves agent identity. (2) Domain Agent-GW — intra-domain semantic routing, maintains capability directory, enforces domain policy. (3) Inter-domain Agent-GW (if multiple trust domains) — aggregates capability digests, negotiates cross-domain trust. (4) Policy Decision Point — evaluates whether this agent, for this task, may call this tool. (5) Credential Delivery Point — mints short-lived scoped tokens, never exposes base credentials. (6) Audit/observability plane — records who talked to whom, when, at what cost, metadata only. Flow: agent sends task-described request (not address-based) → Access GW attaches identity → Domain GW matches intent against capability directory → PDP evaluates policy → CDP mints scoped credential → tool call executed → audit record written."
+      },
+      {
+        "prompt": "An agent in domain A needs to call a tool in domain B. Walk through the cross-domain request path. Where does trust negotiation happen?",
+        "answer": "Request traverses: originator's Access Agent-GW → Domain A Agent-GW → Inter-domain Agent-GW → Domain B Agent-GW → target's Access Agent-GW. The Inter-domain Agent-GW matches intent against aggregated Capability Digests from domain B and selects the target domain. Domain B's Agent-GW applies ingress policy and performs final agent selection against its authoritative directory. Trust negotiation happens at the inter-domain tier: cross-domain trust must be negotiated before any request, and capability digests are exchanged in the control plane (background sync), not per-request. The data plane carries only the request itself after trust is established."
+      },
+      {
+        "prompt": "The control plane (capability directory, policy) is unavailable. What happens to data-plane requests? What is the correct fail-closed behavior?",
+        "answer": "Fail closed. If the capability directory cannot be consulted, the gateway cannot determine whether the target agent exists or is authorized. If policy cannot be evaluated, no request should proceed. The control plane holds slow-changing information (who is here, what they can do, what the rules are). If it is unavailable, the gateway lacks the basis for any authorization decision. Degraded paths that allow requests without policy evaluation defeat the purpose of the control plane. The correct behavior: reject the request, log the control-plane unavailability, alert operators."
+      },
+      {
+        "prompt": "Draw the gateway hierarchy. Show the control plane vs data plane separation. Where does semantic routing happen, and where does policy enforcement happen?",
+        "answer": "Hierarchy: Access GW (per-agent attachment) → Domain GW (intra-domain routing + policy) → Inter-domain GW (cross-domain routing + trust). Control plane: registration, capability directory, gateway-to-gateway sync, policy setup — periodic, aggregatable, off-peak. Data plane: task dispatch, routing, agent selection, protocol adaptation, observability — per-request, latency-sensitive. Semantic routing happens at Domain GW (intra-domain) and Inter-domain GW (cross-domain). Policy enforcement happens at every hop: Access GW enforces attachment policy, Domain GW enforces domain policy, Inter-domain GW enforces cross-domain egress/ingress policy. The data plane carries per-request semantic traffic; the control plane carries background synchronization."
+      }
+    ],
+    "diagram": "flowchart TD\n    Agent[Agent] -->|task request| AccessGW[Access Agent-GW\\nidentity, protocol adapt]\n    AccessGW --> DomainGW[Domain Agent-GW\\nsemantic routing, domain policy]\n    DomainGW -->|intra-domain| Target[Target MCP Server]\n    DomainGW --> InterGW[Inter-domain Agent-GW\\ncross-domain routing, trust]\n    InterGW --> DomainB[Domain B Agent-GW]\n    DomainB --> TargetB[Target in Domain B]\n    subgraph Control[Control Plane]\n        Dir[Capability Directory]\n        Policy[Policy Setup]\n        Sync[GW-to-GW Sync]\n    end\n    subgraph Data[Data Plane]\n        AccessGW\n        DomainGW\n        InterGW\n        Target\n    end\n    Control -.->|background sync| DomainGW"
+  },
+  {
+    "id": "map-design-006",
+    "category": "Design: MCP Governance",
+    "title": "Design Enterprise MCP Governance for Regulated Industries",
+    "stages": [
+      {
+        "prompt": "You are designing MCP governance for a healthcare company. Agents need to access patient data pipelines, billing systems, and internal APIs. Auditors require policy enforcement and tool usage tracking from a single pane. What are the governance pillars and what does each enforce?",
+        "answer": "Three pillars: (1) MCP tool design — task-shaped tools that enforce compliance deterministically. For healthcare, embed HIPAA validation and PII anonymization in the MCP tool itself, so compliance happens every time, not left to the agent to reason about. (2) MCP server hosting — centralized hosting with versioning enforcement, so users cannot run outdated local MCP servers with known vulnerabilities. Per-user and per-tool rate limiting, load shedding. (3) MCP governance — centralized audit that answers: which agents accessed which data, with what permissions, when. Policy enforcement across all agents from a single pane. Without centralized governance, you cannot answer these audit questions or enforce versioning."
+      },
+      {
+        "prompt": "An agent tries to delete a production database after hallucinating a cleanup step. How does your MCP governance prevent this?",
+        "answer": "Token isolation and scoped-down credentials. The agent never inherits the user's full admin credentials. It receives a scoped-down credential that only grants read and create access for the specific task. If the agent hallucinates a delete step, the credential does not include delete permission, so the operation fails safely. This is the concrete argument for why you cannot pass the user's OAuth token directly to the agent. The governance layer enforces that the credential minted for this agent, for this task, has the minimum scope necessary — and no more."
+      },
+      {
+        "prompt": "A team wants to let their agent deploy infrastructure. You want to enforce encryption policies, access controls, and compliance patterns. Where do you put this logic — in the agent's prompt, in a shared library, or in a custom MCP server?",
+        "answer": "Custom MCP server. If you put it in the prompt, the agent might forget or reason around it. If you put it in a shared library, you lack centralized governance — you cannot enforce versioning, track usage, or ensure compliance across teams. A custom MCP server encapsulates the domain expertise: the tool itself enforces encryption policies, access controls, and compliance patterns. The agent calls the tool; the tool enforces the standard. This is how you make compliance deterministic rather than probabilistic."
+      },
+      {
+        "prompt": "Draw the MCP governance architecture. Show the control plane (registry, policy, audit) and the data plane (agent → gateway → MCP server). Where does token isolation happen? Where does compliance validation happen?",
+        "answer": "Control plane: MCP server registry (approved servers, versions, owners, scopes), policy engine (who may call which tool, with what quota), audit store (who accessed what, when, with what permissions). Data plane: agent → Agent Gateway (identity, routing) → PDP (policy decision) → CDP (mints scoped token) → MCP Server (tool execution) → audit record. Token isolation happens at the CDP: the agent never holds the base credential; it receives a short-lived, scoped token. Compliance validation happens inside the MCP server: the tool itself enforces HIPAA/PII/encryption rules before executing the operation. The audit plane records metadata only (who, what, when, cost) — no content inspection, preserving privacy while enabling accountability."
+      }
+    ],
+    "diagram": "flowchart TD\n    Agent[Agent] --> GW[Agent Gateway\\nidentity, routing]\n    GW --> PDP[PDP\\npolicy decision]\n    PDP --> CDP[CDP\\nmints scoped token]\n    CDP --> MCPServer[MCP Server\\nenforces compliance rules]\n    MCPServer --> Target[Target System]\n    MCPServer --> Audit[(Audit Store\\nmetadata only)]\n    subgraph Control[Control Plane]\n        Registry[MCP Server Registry]\n        PolicyEngine[Policy Engine]\n        AuditStore[Audit Store]\n    end\n    Registry -.-> GW\n    PolicyEngine -.-> PDP\n    AuditStore -.-> Audit"
   }
 ]
