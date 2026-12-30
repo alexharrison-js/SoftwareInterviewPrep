@@ -7,14 +7,6 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
     />
     <script>
-      // Mobile browsers (especially iOS Safari) report `100vh` as taller than the
-      // actually-visible viewport, since it includes space that's currently
-      // covered by the address bar/toolbar. That extra height is exactly what
-      // was causing the app shell to be scrollable when it shouldn't be. This
-      // measures the real visible height via window.innerHeight and exposes it
-      // as a CSS custom property that the layout uses instead of a bare vh unit,
-      // updating on resize/orientation change (e.g. when the address bar
-      // collapses on scroll or the keyboard opens).
       (function () {
         function setAppVH() {
           document.documentElement.style.setProperty(
@@ -61,7 +53,7 @@
           <p class="eyebrow">Interview drills · senior engineering track</p>
           <h1>Pick a deck.</h1>
           <p class="home-sub">
-            Nine interview tracks, one goal: senior-level engineering judgment
+            Ten interview tracks, one goal: senior-level engineering judgment
             under pressure.
           </p>
         </div>
@@ -159,6 +151,17 @@
               systems, from GPU capacity to distributed training.
             </span>
             <span class="deck-meta" id="stat-aiSystems"></span>
+          </button>
+
+          <button class="deck-card" data-target="managedAgents">
+            <span class="deck-tab">10</span>
+            <span class="deck-title">Managed Agent Platforms</span>
+            <span class="deck-desc">
+              Agent identity, credential brokering, sandboxing, progressive
+              autonomy, idempotent tool execution, and MCP governance for
+              agent-platform interviews.
+            </span>
+            <span class="deck-meta" id="stat-managedAgents"></span>
           </button>
         </nav>
 
@@ -622,6 +625,46 @@
           <button class="btn btn-ghost" id="debugRetryBtn">Retry later</button>
           <button class="btn btn-primary" id="debugNextScenarioBtn">
             Next scenario →
+          </button>
+        </div>
+      </section>
+
+      <!-- ============ MANAGED AGENT PLATFORMS VIEW ============ -->
+      <section class="view view-drill" id="view-managedAgents" hidden>
+        <div class="deck-header">
+          <button class="back-btn" data-back>← Decks</button>
+          <div class="deck-header-title">Managed Agent Platforms</div>
+          <span class="stage-pill" id="managedAgentsCategoryPill">
+            Agent Identity
+          </span>
+        </div>
+
+        <div class="card-stack" id="managedAgentsStack">
+          <article class="card" id="managedAgentsCard">
+            <div class="card-tab">AGENT PLATFORM</div>
+            <div class="card-scroll">
+              <p class="q-desc q-desc-large" id="managedAgentsQuestion">
+                Question
+              </p>
+              <div class="solution-zone" id="managedAgentsAnswerZone" hidden>
+                <div class="solution-head">
+                  <span class="solution-label">Answer</span>
+                </div>
+                <p class="answer-text" id="managedAgentsAnswer"></p>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="action-bar">
+          <button class="btn btn-secondary" id="managedAgentsShowAnswerBtn">
+            Show answer
+          </button>
+          <button class="btn btn-ghost" id="managedAgentsRetryBtn" hidden>
+            Retry later
+          </button>
+          <button class="btn btn-primary" id="managedAgentsNextBtn" hidden>
+            Next card →
           </button>
         </div>
       </section>
