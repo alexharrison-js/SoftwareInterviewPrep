@@ -1,24 +1,6 @@
 (() => {
   "use strict";
 
-  // ============================================================
-  // Generic spaced "retry later" deck engine
-  // Cards answered wrong are re-queued to reappear after RETRY_GAP
-  // other cards have been shown, growing as the user keeps missing them.
-  //
-  // Ordering strategy: rather than a flat shuffle of every id (which can
-  // by chance clump several same-category cards together), ids are grouped
-  // into buckets by category (DSA pattern / ML topic), each bucket is
-  // shuffled independently, and the full-cycle order is built by drawing
-  // from a randomly rotating mix of buckets while avoiding picking the
-  // same category twice in a row whenever an alternative is available.
-  // This guarantees every card in the set is shown exactly once per full
-  // cycle (no repeats until everything has been seen), while keeping
-  // consecutive cards varied in type. Each new cycle re-shuffles
-  // independently, and since nothing is seeded, a fresh browser session
-  // with no localStorage gets its own independent random order rather
-  // than replaying the same sequence.
-  // ============================================================
   const RETRY_GAP = 5;
 
   function shuffleInPlace(arr) {
@@ -50,12 +32,6 @@
     return shuffleInPlace(choices);
   }
 
-  // Builds one full pass over `ids`, interleaved by category so the same
-  // category rarely repeats back-to-back. `categoryOf(id)` returns a
-  // grouping key; if omitted, everything is treated as one bucket (a
-  // plain shuffle). Selection is weighted by each category's remaining
-  // count so a large category (e.g. many DP problems) gets spread across
-  // the whole cycle rather than only showing up once smaller buckets run out.
   function buildInterleavedOrder(ids, categoryOf) {
     const buckets = new Map();
     for (const id of ids) {
@@ -74,7 +50,6 @@
         available.length > 1
           ? available.filter((c) => c !== lastCat)
           : available;
-      // weighted pick proportional to remaining bucket size
       const totalWeight = pool.reduce(
         (sum, c) => sum + buckets.get(c).length,
         0,
@@ -95,7 +70,6 @@
   }
 
   class Deck {
-    // categoryOf: optional function(id) -> string, used to interleave categories
     constructor(storageKey, ids, categoryOf) {
       this.storageKey = storageKey;
       this.allIds = ids;
@@ -106,7 +80,7 @@
           ? saved.order
           : buildInterleavedOrder(ids, this.categoryOf);
       this.pointer = saved.pointer || 0;
-      this.retryQueue = saved.retryQueue || []; // [{id, dueAt}]
+      this.retryQueue = saved.retryQueue || [];
       this.askCount = saved.askCount || 0;
       this.currentId = saved.currentId ?? null;
       this.stats = saved.stats || { correct: 0, incorrect: 0 };
@@ -114,8 +88,6 @@
 
     _reshuffle() {
       this.order = buildInterleavedOrder(this.allIds, this.categoryOf);
-      // avoid the new cycle's first card being identical to the card that
-      // just ended the previous cycle
       if (this.order.length > 1 && this.order[0] === this.currentId) {
         const swapAt = 1 + Math.floor(Math.random() * (this.order.length - 1));
         [this.order[0], this.order[swapAt]] = [
@@ -189,11 +161,6 @@
       return this.retryQueue.length;
     }
 
-    // How many distinct cards have been shown in the current lap through
-    // the shuffled bag (i.e. since it was last fully exhausted and
-    // reshuffled). Surfaced on the home screen so progress persisting
-    // across tab closes/reopens — via localStorage — is directly visible,
-    // not just a behind-the-scenes guarantee.
     seenThisLap() {
       return Math.min(this.pointer, this.allIds.length);
     }
@@ -203,9 +170,6 @@
     }
   }
 
-  // ============================================================
-  // Data loading
-  // ============================================================
   const state = {
     dsa: null,
     sysdesign: null,
@@ -214,55 +178,36 @@
     leadership: null,
     estimation: null,
     debugging: null,
-
-    // New unified AI curriculum deck.
-    // This combines the AI engineering curriculum JSON files into one
-    // continuous study path while leaving ml.json untouched.
     aiStudies: null,
     aiSystems: null,
-
+    managedAgents: null,
     lang: localStorage.getItem("drillset_lang") || "python",
     decks: {},
   };
 
-  // Resolve data URLs against this script's own location rather than
-  // location.href/relative paths. GitHub Pages (and many static hosts) will
-  // happily serve a page at ".../your-repo" with no trailing slash, and a
-  // bare relative fetch("data/dsa.json") then resolves one directory too
-  // high and 404s (returning an HTML error page, which breaks JSON.parse).
-  // <script src="app.js"> is always resolved correctly by the browser, so
-  // basing everything off that sidesteps the ambiguity entirely.
   const SCRIPT_URL = document.currentScript
     ? document.currentScript.src
     : window.location.href;
   const BASE_URL = SCRIPT_URL.substring(0, SCRIPT_URL.lastIndexOf("/") + 1);
   const AI_STUDIES_FILES = [
     "01_ai_foundations.json",
-
     "neural_network_foundations.json",
     "neural_network_math.json",
     "neural_networks.json",
     "deep_learning.json",
-
     "transformer_architecture.json",
     "transformers.json",
-
     "llm_training_pipeline.json",
-
     "embeddings_and_vector_search.json",
     "embeddings_and_rag.json",
     "rag_foundations.json",
     "rag_embeddings_vector_databases.json",
     "advanced_rag.json",
-
     "mcp_and_tool_use.json",
     "ai_agents_and_tool_use.json",
-
     "inference_and_serving.json",
     "inference_serving.json",
-
     "ml_systems_engineering.json",
-
     "ai_evaluation_and_alignment.json",
     "ai_safety_and_alignment.json",
   ];
@@ -271,23 +216,8 @@
     const decks = await Promise.all(
       AI_STUDIES_FILES.map((file) => fetchJson(`data/${file}`)),
     );
-
-    /*
-    Preserve curriculum order by file ordering.
-
-    Each JSON deck contains cards:
-    {
-      id,
-      category,
-      question,
-      answer
-    }
-
-    Prefix IDs with filename to prevent collisions.
-  */
     return decks.flatMap((cards, index) => {
       const source = AI_STUDIES_FILES[index];
-
       return cards.map((card) => ({
         ...card,
         id: `ai_${source.replace(".json", "")}_${card.id}`,
@@ -295,6 +225,7 @@
       }));
     });
   }
+
   async function fetchJson(path) {
     const url = BASE_URL + path;
     const res = await fetch(url);
@@ -324,6 +255,7 @@
       debugging,
       aiStudies,
       aiSystems,
+      managedAgents,
     ] = await Promise.all([
       fetchJson("data/dsa.json"),
       fetchJson("data/system_design.json"),
@@ -334,6 +266,7 @@
       fetchJson("data/debugging.json"),
       loadAiStudiesDeck(),
       fetchJson("data/ai_systems.json"),
+      fetchJson("data/managed_agent_platforms.json"),
     ]);
     state.dsa = dsa;
     state.sysdesign = sysdesign;
@@ -344,6 +277,8 @@
     state.debugging = debugging;
     state.aiStudies = aiStudies;
     state.aiSystems = aiSystems;
+    state.managedAgents = managedAgents;
+
     const dsaPatternById = new Map(
       dsa.problems.map((p) => [p.id, p.correctPattern]),
     );
@@ -364,14 +299,15 @@
     const aiSystemsCategoryById = new Map(
       aiSystems.map((c) => [c.id, c.category]),
     );
+    const managedAgentsCategoryById = new Map(
+      managedAgents.map((c) => [c.id, c.category]),
+    );
 
     state.decks.dsa = new Deck(
       "drillset_dsa_state",
       dsa.problems.map((p) => p.id),
       (id) => dsaPatternById.get(id),
     );
-    // System design has no category grouping: each prompt is already a distinct
-    // topic, so a plain shuffle gives plenty of variety on its own.
     state.decks.sysdesign = new Deck(
       "drillset_sysdesign_state",
       sysdesign.map((q) => q.id),
@@ -411,8 +347,6 @@
       (id) => aiStudiesCategoryById.get(id),
     );
 
-    // Preserve curriculum progression on first pass only. Don't stomp
-    // restored order/pointer on every later load.
     if (!aiStudiesHadSavedState) {
       state.decks.aiStudies.order = aiStudies.map((c) => c.id);
       state.decks.aiStudies.pointer = 0;
@@ -423,6 +357,12 @@
       "drillset_aiSystems_state",
       aiSystems.map((c) => c.id),
       (id) => aiSystemsCategoryById.get(id),
+    );
+
+    state.decks.managedAgents = new Deck(
+      "drillset_managedAgents_state",
+      managedAgents.map((c) => c.id),
+      (id) => managedAgentsCategoryById.get(id),
     );
 
     renderHomeStats();
@@ -460,11 +400,11 @@
     document.getElementById("stat-aiSystems").textContent = deckStatLine(
       state.decks.aiSystems,
     );
+    document.getElementById("stat-managedAgents").textContent = deckStatLine(
+      state.decks.managedAgents,
+    );
   }
 
-  // ============================================================
-  // View navigation
-  // ============================================================
   const views = [
     "home",
     "dsa",
@@ -476,6 +416,7 @@
     "debugging",
     "aiStudies",
     "aiSystems",
+    "managedAgents",
   ];
 
   function showView(name) {
@@ -497,6 +438,8 @@
       aiStudiesDeckUI.render(state.decks.aiStudies.current());
     if (name === "aiSystems")
       aiSystemsDeckUI.render(state.decks.aiSystems.current());
+    if (name === "managedAgents")
+      managedAgentsDeckUI.render(state.decks.managedAgents.current());
     window.scrollTo(0, 0);
   }
 
@@ -523,7 +466,7 @@
   }
 
   const dsaFlow = {
-    mode: null, // "show" | "implement"
+    mode: null,
     pseudoSolved: false,
     currentProblemId: null,
     currentCode: "",
@@ -876,9 +819,6 @@
     scroller.scrollTop = 0;
   }
 
-  // Generic small multi-attempt quiz group, reused for both the time-
-  // complexity and space-complexity buttons: click wrong -> red + disabled,
-  // click right -> green + whole group disabled.
   function renderComplexityQuiz(buttonsId, feedbackId, options, correct) {
     const wrap = document.getElementById(buttonsId);
     wrap.innerHTML = "";
@@ -977,9 +917,6 @@
     const code = document.getElementById("solutionCode").textContent;
     let success = false;
 
-    // Preferred path: the async Clipboard API. This requires a secure
-    // context (https, or localhost) — it's silently unavailable on plain
-    // http, which is a common reason this can appear to "do nothing".
     if (
       window.isSecureContext &&
       navigator.clipboard &&
@@ -993,10 +930,6 @@
       }
     }
 
-    // Fallback: legacy execCommand via a hidden, focused, selected textarea.
-    // Its return value must be checked explicitly — it fails by returning
-    // false, not by throwing, so skipping that check was the original bug
-    // (the UI would claim success even when nothing was actually copied).
     if (!success) {
       try {
         const textarea = document.createElement("textarea");
@@ -1009,7 +942,7 @@
         document.body.appendChild(textarea);
         textarea.focus();
         textarea.select();
-        textarea.setSelectionRange(0, textarea.value.length); // needed on iOS Safari
+        textarea.setSelectionRange(0, textarea.value.length);
         success = document.execCommand("copy");
         document.body.removeChild(textarea);
       } catch (err) {
@@ -1021,9 +954,6 @@
       copyCodeBtn.textContent = "Copied!";
       copyCodeBtn.classList.add("copied");
     } else {
-      // Last resort: both programmatic methods were blocked (some browsers
-      // restrict clipboard access entirely outside a very narrow set of
-      // conditions). Select the code instead so a manual Ctrl/Cmd+C still works.
       selectCodeTextForManualCopy();
       copyCodeBtn.textContent = "Selected — press ⌘/Ctrl+C";
     }
@@ -1037,6 +967,7 @@
       success ? 1500 : 3000,
     );
   });
+
   // ============================================================
   // SYSTEM DESIGN VIEW
   // ============================================================
@@ -1141,33 +1072,53 @@
 
   // ============================================================
   // SIMPLE Q&A DECKS
-  // These views share an identical shape: a category pill, a question,
-  // a reveal-able answer, and retry-later/next controls.
-  // Rather than tripling near-identical code, wire each one up from a
-  // single factory keyed by its DOM id prefix.
+  // Supports both simple cards ({question, answer}) and staged
+  // design cards ({title, stages: [{prompt, answer}], diagram}).
   // ============================================================
   function initSimpleDeck(prefix, getDataArray, getDeck) {
+    let stageIndex = 0;
+
     function getCard(id) {
       return getDataArray().find((c) => c.id === id);
     }
+
     function render(id) {
       const c = getCard(id);
+      stageIndex = 0;
 
       const pill = document.getElementById(`${prefix}CategoryPill`);
-
       if (prefix === "aiStudies") {
         pill.textContent = `${c.category} · Module ${c.curriculumOrder + 1}`;
       } else {
         pill.textContent = c.category;
       }
 
-      document.getElementById(`${prefix}Question`).textContent = c.question;
-      document.getElementById(`${prefix}Answer`).textContent = c.answer;
+      const qEl = document.getElementById(`${prefix}Question`);
+      const aEl = document.getElementById(`${prefix}Answer`);
+      const answerZone = document.getElementById(`${prefix}AnswerZone`);
+      const showBtn = document.getElementById(`${prefix}ShowAnswerBtn`);
+      const retryBtn = document.getElementById(`${prefix}RetryBtn`);
+      const nextBtn = document.getElementById(`${prefix}NextBtn`);
 
-      document.getElementById(`${prefix}AnswerZone`).hidden = true;
-      document.getElementById(`${prefix}ShowAnswerBtn`).hidden = false;
-      document.getElementById(`${prefix}RetryBtn`).hidden = true;
-      document.getElementById(`${prefix}NextBtn`).hidden = true;
+      if (Array.isArray(c.stages) && c.stages.length > 0) {
+        // Staged design card: show first prompt, hide answer.
+        qEl.textContent = c.stages[0].prompt;
+        aEl.textContent = c.stages[0].answer;
+        answerZone.hidden = true;
+        showBtn.hidden = false;
+        showBtn.textContent =
+          c.stages.length > 1 ? "Show stage answer" : "Show answer";
+        retryBtn.hidden = true;
+        nextBtn.hidden = true;
+      } else {
+        qEl.textContent = c.question;
+        aEl.textContent = c.answer;
+        answerZone.hidden = true;
+        showBtn.hidden = false;
+        showBtn.textContent = "Show answer";
+        retryBtn.hidden = true;
+        nextBtn.hidden = true;
+      }
 
       document.querySelector(`#${prefix}Card .card-scroll`).scrollTop = 0;
     }
@@ -1175,16 +1126,49 @@
     document
       .getElementById(`${prefix}ShowAnswerBtn`)
       .addEventListener("click", () => {
-        document.getElementById(`${prefix}AnswerZone`).hidden = false;
-        document.getElementById(`${prefix}ShowAnswerBtn`).hidden = true;
-        document.getElementById(`${prefix}RetryBtn`).hidden = false;
-        document.getElementById(`${prefix}NextBtn`).hidden = false;
+        const c = getCard(getDeck().currentId);
+        const answerZone = document.getElementById(`${prefix}AnswerZone`);
+        const showBtn = document.getElementById(`${prefix}ShowAnswerBtn`);
+        const retryBtn = document.getElementById(`${prefix}RetryBtn`);
+        const nextBtn = document.getElementById(`${prefix}NextBtn`);
+
+        answerZone.hidden = false;
+        showBtn.hidden = true;
+
+        if (Array.isArray(c.stages) && c.stages.length > 0) {
+          const isLast = stageIndex === c.stages.length - 1;
+          if (isLast) {
+            retryBtn.hidden = false;
+            nextBtn.hidden = false;
+          } else {
+            // Show a follow-up button by reusing the Show button slot.
+            showBtn.textContent = "Next stage →";
+            showBtn.hidden = false;
+            showBtn.onclick = () => {
+              stageIndex++;
+              const stage = c.stages[stageIndex];
+              document.getElementById(`${prefix}Question`).textContent =
+                stage.prompt;
+              document.getElementById(`${prefix}Answer`).textContent =
+                stage.answer;
+              answerZone.hidden = true;
+              showBtn.textContent =
+                stageIndex === c.stages.length - 1
+                  ? "Show answer"
+                  : "Show stage answer";
+              showBtn.hidden = false;
+              showBtn.onclick = null; // restore default handler below
+            };
+          }
+        } else {
+          retryBtn.hidden = false;
+          nextBtn.hidden = false;
+        }
       });
-    document
-      .getElementById(`${prefix}NextBtn`)
-      .addEventListener("click", () => {
-        render(getDeck().next());
-      });
+
+    document.getElementById(`${prefix}NextBtn`).addEventListener("click", () => {
+      render(getDeck().next());
+    });
     document
       .getElementById(`${prefix}RetryBtn`)
       .addEventListener("click", () => {
@@ -1226,13 +1210,14 @@
     () => state.aiSystems,
     () => state.decks.aiSystems,
   );
+  const managedAgentsDeckUI = initSimpleDeck(
+    "managedAgents",
+    () => state.managedAgents,
+    () => state.decks.managedAgents,
+  );
 
   // ============================================================
   // PRODUCTION DEBUGGING VIEW
-  // Multi-stage diagnostic scenarios: each stage is a multiple-choice
-  // "what do you check / do next" question (same multi-attempt mechanic as
-  // the DSA pattern buttons), and correctly answering the last stage
-  // reveals the full root-cause-and-fix writeup.
   // ============================================================
   let debugStageIndex = 0;
   let debugStageSolved = false;
@@ -1358,8 +1343,8 @@
         <p style="color:#8B93A7;">${escapeHtml(err.message)}</p>
         <p style="color:#8B93A7;">
           Confirm the data folder contains all JSON decks including the AI Studies
-          curriculum files. If running locally, serve the folder over http instead
-          of opening index.html directly.
+          curriculum files and managed_agent_platforms.json. If running locally,
+          serve the folder over http instead of opening index.html directly.
         </p>
       </div>`;
   });
