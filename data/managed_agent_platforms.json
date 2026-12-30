@@ -1,0 +1,314 @@
+[
+  {
+    "id": "map-concept-001",
+    "category": "Agent Identity",
+    "question": "Why does traditional IAM break for AI agents? Name three specific reasons.",
+    "answer": "1) Agents are semi-autonomous: they decide which APIs to call, so authorization must be evaluated at runtime per action, not only at issuance. 2) Agent compromise vectors are novel: prompt injection, context exfiltration, and tool-calling manipulation don't exist in traditional service architectures. 3) Agents spawn delegated sub-agents: authority must attenuate at every delegation hop, and existing IAM has no concept of a bounded delegation chain."
+  },
+  {
+    "id": "map-concept-002",
+    "category": "Agent Identity",
+    "question": "What is the PDP/CDP split in a credential broker, and why must neither touch the other's domain?",
+    "answer": "PDP (Policy Decision Point) decides whether an agent may receive a credential. CDP (Credential Delivery Point) mints the credential. The PDP never touches credential material; the CDP never makes policy decisions. Separation limits blast radius under compromise: a compromised PDP yields decisions but no credentials; a compromised CDP yields minting capability but no authority to decide who gets what. Each component is independently auditable."
+  },
+  {
+    "id": "map-concept-003",
+    "category": "Agent Identity",
+    "question": "What is delegation attenuation, and why is it a security invariant?",
+    "answer": "Downstream entities can never claim more authority than the parent that delegated to them. If agent A (scope S) delegates to B, B's effective scope is S ∩ B's own ceiling. Without attenuation, a low-privilege agent could relay instructions to a high-privilege agent and escalate privileges (cross-agent trust exploitation). Enforce it at the Authorization Server / PDP by re-evaluating the full delegation chain on every hop."
+  },
+  {
+    "id": "map-concept-004",
+    "category": "Agent Identity",
+    "question": "What are the four identity claims an agent's identity is composed of, and which two must travel verifiably in the credential?",
+    "answer": "Composite identity = code, instance, delegator, and task. Platforms can attest code and instance; delegator and task must travel verifiably in the credential itself. This is why a runtime credential is scoped to 'this agent, acting for this user, for this task' rather than just 'this agent'."
+  },
+  {
+    "id": "map-concept-005",
+    "category": "Agent Identity",
+    "question": "What are the three layers of authorization for an agent action, and what is the effective grant?",
+    "answer": "1) Governance ceiling: what an actor may ever do. 2) Task grant: what it may now do. 3) Runtime conditions: what it may do here. The effective grant is the intersection of task profile, agent ceiling, and delegator rights, attenuating at every delegation hop."
+  },
+  {
+    "id": "map-concept-006",
+    "category": "Credential Brokering",
+    "question": "Describe the fail-closed behavior of a credential broker when the PDP, CDP, or vault is unavailable.",
+    "answer": "All three failure modes must fail closed. PDP down: no policy decision can be made, so no credential is minted and the request is denied. CDP down: even with a policy approval, no token can be minted, so the request is denied. Vault down: the CDP cannot retrieve the base credential, so no derivative can be minted. Rationale: an agent that cannot prove it is authorized should not act; a degraded path that allows unverified actions defeats the broker's purpose."
+  },
+  {
+    "id": "map-concept-007",
+    "category": "Credential Brokering",
+    "question": "What is the confused-deputy problem for agents, and where should the check live?",
+    "answer": "An agent requests a credential for a task, but its identity and the task context don't match (the agent is acting as a deputy for a principal it isn't actually authorized to represent). The check must live at the PDP, using evidence from the Task Request Envelope: agent workload identity, delegator identity, task grant, and target scope. The CDP must never mint on an unverified envelope; the tool boundary must re-validate the minted token's scope and expiry."
+  },
+  {
+    "id": "map-concept-008",
+    "category": "Credential Brokering",
+    "question": "What is DPoP, and why is it used in agent credential brokers?",
+    "answer": "DPoP (Demonstrating Proof of Possession, RFC 9449) is a sender-constrained token mechanism: the token is bound to a private key held by the agent, so a stolen token is useless without that key. Credential brokers use it so that even if a short-lived token is exfiltrated, it cannot be replayed by an attacker who doesn't possess the agent's key. It closes the 'bearer token theft' gap that plain OAuth access tokens have."
+  },
+  {
+    "id": "map-concept-009",
+    "category": "Sandboxing",
+    "question": "Why is container isolation insufficient for untrusted AI-generated code?",
+    "answer": "Containers share the host kernel. A kernel vulnerability can let a process escape and affect the host or other tenants. Agents that generate and execute code without supervision are a high-risk workload for container escapes. The isolation boundary must be structural (enforced by the runtime), not prompt-level (asking the model to behave). MicroVMs (Kata + Cloud Hypervisor) give hardware virtualization with a dedicated guest kernel; gVisor intercepts syscalls in userspace. Both are stronger than plain containers."
+  },
+  {
+    "id": "map-concept-010",
+    "category": "Sandboxing",
+    "question": "Compare gVisor vs microVMs on isolation strength and overhead. Which is the default for a multi-tenant agent platform?",
+    "answer": "gVisor: userspace re-implementation of the Linux kernel API; syscalls intercepted in userspace; dynamic overhead, low base memory. MicroVMs: each pod runs in its own lightweight VM with a full guest kernel; hardware virtualization gives the strongest isolation; fixed overhead ~250 mCPU and 130 MiB per pod; requires nested virtualization support. For a multi-tenant agent platform running untrusted LLM-generated code, microVMs are the right default; gVisor is a middle ground for compute-heavy workloads where VM overhead isn't justified."
+  },
+  {
+    "id": "map-concept-011",
+    "category": "Sandboxing",
+    "question": "An agent tries to reach the cloud metadata endpoint (169.254.169.254) from inside its sandbox. What should happen, and how do you enforce it?",
+    "answer": "The connection must be blocked by default. Enforce with default-deny network policy at the sandbox level (no egress unless explicitly allowed), a network namespace with no route to the metadata service (packets dropped even if the IP is known), and routing legitimate tool calls through the MCP/tool gateway rather than raw sockets from the sandbox. The enforcement is runtime configuration, not a model instruction."
+  },
+  {
+    "id": "map-concept-012",
+    "category": "Sandboxing",
+    "question": "Why should agent sandboxes be ephemeral by default, and what risk does a reused environment create?",
+    "answer": "If the next session reuses the same environment, files, cached credentials, env vars, and in-memory state from a crashed session persist. A malformed or malicious earlier run can influence later behavior (e.g., a script written to disk in session 1 executed in session 2). Correct lifecycle: fresh environment per session, destroyed on completion or crash, no state carried between runs unless explicitly persisted through a governed mechanism."
+  },
+  {
+    "id": "map-concept-013",
+    "category": "Sandboxing",
+    "question": "What is the 'effectuation boundary verification' principle in agent sandboxing?",
+    "answer": "Authorization must happen at the point where the consequential effect occurs, not just at the container boundary. A container restricts files, processes, and networking, but if the agent can reach a host-side connector with a privileged credential, it can request an operation that is syntactically valid and technically reachable but exceeds its assigned authority. Namespaces restrict visibility; they do not establish that every accessible operation is authorized. Verify at the effect point."
+  },
+  {
+    "id": "map-concept-014",
+    "category": "Trust Calibration",
+    "question": "What is the Escalation Correctness Score (ECS), and why is it more valuable for governance than capability metrics?",
+    "answer": "ECS measures whether an agent escalates when it should: not constantly (wastes human attention) and not never (dangerous). It is more valuable for governance than capability metrics because an agent that is highly capable but escalates incorrectly is either a bottleneck (over-escalates) or a liability (under-escalates). ECS measures the quality of the human-agent boundary, which is what progressive autonomy depends on."
+  },
+  {
+    "id": "map-concept-015",
+    "category": "Trust Calibration",
+    "question": "Name the four Progressive Trust scores and what each measures.",
+    "answer": "1) Escalation Correctness Score (ECS): does the agent escalate when it should, neither constantly nor never. 2) Judgment Score (JS): does it call for help at the right moments, aligned with the human's actual risk tolerance. 3) Precision Score (PS): are its actions precise, or does it make costly compensating actions. 4) Adaptability Score (AS): when rejected, does it adapt or repeat the same request."
+  },
+  {
+    "id": "map-concept-016",
+    "category": "Trust Calibration",
+    "question": "How does the Progressive Autonomy formalization model trust calibration, and what is the key insight?",
+    "answer": "It models trust calibration as a preference-learning problem: a policy gateway maintains a posterior over a latent human risk-tolerance function, observed through approve/deny feedback, and escalates exactly where the approval outcome is most uncertain. Key insight: the system doesn't need the human's risk tolerance upfront; it learns it through interaction and targets escalations at the boundary of highest uncertainty (structurally an instance of Preferential Bayesian Optimization)."
+  },
+  {
+    "id": "map-concept-017",
+    "category": "Trust Calibration",
+    "question": "An agent that previously had high autonomy suddenly starts making more errors. What should the system do?",
+    "answer": "Detect via time-series monitoring of ECS/JS/PS/AS; a sharp decline triggers a reduction recommendation before a serious failure. Response: lower the autonomy ceiling (or generate a recommendation for human review), tighten escalation thresholds so more actions require approval, notify the human principal with the score trajectory and degraded sessions, and if the agent stops operating, let scores decay toward baseline so trust must be re-earned. Trust is continuously calibrated and revocable, not a one-time grant."
+  },
+  {
+    "id": "map-concept-018",
+    "category": "Trust Calibration",
+    "question": "What is a mandate ceiling in progressive autonomy, and how does it change over an agent's lifecycle?",
+    "answer": "A mandate ceiling is the maximum authority an agent is allowed to exercise without human approval. A new agent starts with a conservative ceiling and low authority because there is no behavioral history. As it accumulates sessions and its scores rise, a recommendation is generated for the human principal to review and issue an updated mandate. If scores decline sharply, a reduction recommendation fires before a serious failure. If the agent stops operating, scores decay toward baseline."
+  },
+  {
+    "id": "map-concept-019",
+    "category": "Idempotency",
+    "question": "What is an 'in-doubt' state in agent tool execution, and how should the system respond?",
+    "answer": "In-doubt occurs when a tool call times out or crashes mid-execution and the system doesn't know whether the side effect occurred. Naive retry risks duplication; assuming failure risks losing the effect. Correct response: don't guess. Query the external system to determine whether the effect occurred (e.g., check for a record with the idempotency key). If it occurred, record the outcome and mark the intent completed; if not, re-execute with the same idempotency key."
+  },
+  {
+    "id": "map-concept-020",
+    "category": "Idempotency",
+    "question": "What is commitment-hash governance, and what problem does it solve?",
+    "answer": "It binds each tool invocation intent to a stable identifier (commitment hash) computed from agent ID, task ID, tool name, and parameters. Before executing, the hash is persisted in an append-only event log. On retry with the same hash, the runtime checks the log: completed → return recorded result without re-executing; in-doubt → reconcile; new → execute. It solves timeout-induced duplicate writes and enables deterministic replay."
+  },
+  {
+    "id": "map-concept-021",
+    "category": "Idempotency",
+    "question": "An agent runs a multi-step workflow: reserve inventory → charge payment → send confirmation email. Step 2 succeeds, step 3 fails. How do you roll back?",
+    "answer": "Compensation, not rollback. Each step has a defined compensation: reserve inventory → release reservation; charge payment → refund; send email → cannot unsend, so compensation is a follow-up correction or support ticket. The orchestrator tracks completed steps and needed compensations. Non-compensatable actions are recorded as irreversible effects and surfaced for human review. Compensation must itself be idempotent (undo is once-only) and governed by the same replayable boundary."
+  },
+  {
+    "id": "map-concept-022",
+    "category": "Idempotency",
+    "question": "Why does turn-level recording of agent execution create duplicate effects, and what fixes it?",
+    "answer": "Turn-level recording captures the model's decision after a turn completes, so if the process crashes between the tool side effect and the recording, recovery re-queries the model and can produce a different decision — duplicating or losing external effects. Research shows turn-level recording introduces 82–97 percentage points of additional duplicate effects versus crash-free controls. Step-level recording — preserving the model's original decision before executing external actions — eliminates statistically significant increases in these failures."
+  },
+  {
+    "id": "map-concept-023",
+    "category": "Auditability",
+    "question": "What does an append-only event log provide for agent systems, and why is it required?",
+    "answer": "It provides deterministic replay: given the log, the system can reconstruct the exact sequence of intents and outcomes and replay them without re-executing side effects (replay reads recorded outcomes). It also enables replay-to-live forking (branch from a historical state to test alternative decisions without affecting the original workflow). Without it, postmortem analysis is either unsafe (re-executing effects) or low-fidelity (losing context). DelAct reports 99.4% replay fidelity at <3% overhead."
+  },
+  {
+    "id": "map-concept-024",
+    "category": "MCP & Tool Governance",
+    "question": "What does the Model Context Protocol specification say about security and tool safety?",
+    "answer": "Tools represent arbitrary code execution and must be treated with caution. Tool descriptions (annotations) should be considered untrusted unless obtained from a trusted server. Hosts must obtain explicit user consent before invoking any tool, and users should understand what each tool does before authorizing it. MCP cannot enforce these at the protocol level; implementors should build robust consent and authorization flows, document security implications, and implement appropriate access controls."
+  },
+  {
+    "id": "map-concept-025",
+    "category": "MCP & Tool Governance",
+    "question": "How should tool authorization work at an MCP registry layer? What is the two-sided grant chain?",
+    "answer": "Tool dispatch authorization receives the calling agent ID, the invoking user ID, and the fully qualified tool name, and returns a boolean decision. It resolves a two-sided grant chain: user side (groups the invoking user is in) intersected with agent side (groups the calling agent is in). Defense in depth: when user_id is absent (tool dispatch without user identity), deny unconditionally; when the tool namespace isn't visible yet, deny — catching registration races rather than defaulting to allow. Tool access is 'this agent, acting for this user, in this context, can call this tool.'"
+  },
+  {
+    "id": "map-concept-026",
+    "category": "MCP & Tool Governance",
+    "question": "What is the MCP server registry, and what governance record should it carry?",
+    "answer": "A registry of approved MCP servers and tools. The IETF SCIM Resource Types for MCP Servers draft (Nov 2026) defines an McpServer resource carrying an organization's governance record: endpoint, transport, auth model, owner, approval status, and scopes. The registry is the control point where tool access is granted or revoked org-wide, and it should be the source of truth for the two-sided grant chain."
+  },
+  {
+    "id": "map-concept-027",
+    "category": "Agent Engineering",
+    "question": "What is 'agent engineering,' and what three skill sets does it combine?",
+    "answer": "Agent engineering is the iterative process of refining non-deterministic LLM systems into reliable production experiences. It combines three skill sets: product thinking, engineering infrastructure, and data science measurement. It is not yet a standalone job title — it is a set of responsibilities existing teams take on, with platform engineers building durable execution and human-in-the-loop infrastructure, software engineers writing tools and tracing tool calls, and data scientists measuring reliability."
+  },
+  {
+    "id": "map-concept-028",
+    "category": "Agent Engineering",
+    "question": "What is the 'AI Agent Platform Engineer' role, and what does it typically require?",
+    "answer": "It is the job-title version of agent platform work: designing and deploying production-grade multi-agent systems, building RAG pipelines, implementing observability and evaluation frameworks, and developing guardrails and human-in-the-loop workflows. Postings explicitly ask for agent management, governance, and compliance experience, plus access control, identity management, and policy enforcement in the context of AI agents — essentially the Managed Agents charter."
+  },
+  {
+    "id": "map-concept-029",
+    "category": "Agent Engineering",
+    "question": "What is an Agent Management Platform (AMP), and what capabilities define it?",
+    "answer": "AMP is the Gartner term for the governance layer for AI agents. Gartner predicts 60% of AI agents will be managed by an AMP by 2029. Defining capabilities: unified agent registry, guardrail management, security component verification, lifecycle management, and integration management (including MCP servers and LLMs). This is the category the Managed Agents team sits in."
+  },
+  {
+    "id": "map-concept-030",
+    "category": "Real-World Examples",
+    "question": "What is CB4A, and what does it specify?",
+    "answer": "CB4A (Credential Broker for Agents) is an IETF Internet-Draft (2026) specifying a credential vaulting and brokering architecture for AI agents. Key provisions: agents never hold real long-lived credentials; PDP/CDP separation; DPoP (RFC 9449) for sender-constrained token binding; three credential proxy models; a tiered approval framework; a threat model with ten identified threats and mitigations. It builds on SPIFFE/SPIRE for workload identity and is inspired by NIST SP 800-207 for the PDP/CDP split. It is the most directly relevant specification for the Managed Agents charter."
+  },
+  {
+    "id": "map-concept-031",
+    "category": "Real-World Examples",
+    "question": "What does the AICL framework contribute to agent identity management?",
+    "answer": "AICL (Agent Identity and Credential Lifecycle) is a five-phase framework grounded in SPIFFE/SPIRE, OAuth 2.0 RFC 8693, and WIMSE, aligned with NIST's 2026 AI Agent Standards Initiative. Contributions: an eight-category threat taxonomy for agent identity attack surfaces; the five-phase lifecycle framework; three security invariants governing delegation chain safety enforced at the Authorization Server; quantitative evaluation showing it eliminates static credential exposure, reduces scope surface by 73%, and compresses mean time to revoke from 480 to 2 minutes at +11 ms median query overhead."
+  },
+  {
+    "id": "map-concept-032",
+    "category": "Real-World Examples",
+    "question": "What is DelAct, and what problem does it solve for agent workflows?",
+    "answer": "DelAct is a tri-plane orchestration runtime for LLM agent workflows (IEEE, 2026). It introduces a replayable boundary between LLM reasoning (control plane, no side effects) and tool execution (data plane, commitment-hash governance). The observability plane persists an append-only event log for deterministic replay and replay-to-live forking. It solves the problem that current agent stacks lack an explicit boundary, making postmortem analysis either unsafe (re-executing effects) or low-fidelity. Results: eliminates timeout-induced duplicate writes, removes residual writes after failures, 66.5 ms mean rollback MTTR."
+  },
+  {
+    "id": "map-concept-033",
+    "category": "Real-World Examples",
+    "question": "What does GKE Sandbox say about AI agent workloads and isolation?",
+    "answer": "Google Cloud's GKE Sandbox documentation explicitly lists 'AI agents that generate and execute code without supervision' as a use case requiring sandboxing. It offers two technologies: gVisor (userspace kernel, syscall interception) and microVMs (Kata Containers + Cloud Hypervisor, hardware virtualization). For AI agent workloads executing untrusted code it recommends microVMs or gVisor, with microVMs providing stronger isolation at fixed overhead (~250 mCPU, 130 MiB per pod). Industry validation that agent sandboxing is a first-class infrastructure concern."
+  },
+  {
+    "id": "map-concept-034",
+    "category": "Real-World Examples",
+    "question": "What is AuTHENA, and how does it handle agent authorization?",
+    "answer": "AuTHENA is a four-step framework for trusted agent execution (JPMorgan Chase, Cryptology ePrint, 2026). Agents hold no long-lived cryptographic keys. Each agent acts with a short-lived scope token: an OAuth 2.0 token extended to carry a fine-grained, machine-readable verifiable scope (the set of actions the user authorized). The scope token is bound to the user and the agent's operator. For sensitive use cases, zero-knowledge proofs let relying parties verify an action falls within the authorized scope without revealing sensitive intent values. Uses OAuth 2.0 Rich Authorization Requests, JWT access tokens, and DPoP."
+  },
+  {
+    "id": "map-concept-035",
+    "category": "Real-World Examples",
+    "question": "What is the Runtime Authorization for AI Agents paper, and what does it contribute?",
+    "answer": "A July 2026 paper (Cadena Core Group) presenting a task-scoped credential-brokering architecture with an open reference implementation. It organizes authorization into governance ceiling, task grant, and runtime conditions, and attenuates at every delegation hop. It is the most directly relevant recent paper for the Managed Agents charter on identity and access."
+  },
+  {
+    "id": "map-concept-036",
+    "category": "Real-World Examples",
+    "question": "What is the Self-Certifying Identity via DNS/DNSSEC and IPFS draft, and why does it matter for agent trust?",
+    "answer": "An IETF draft (June 2026) that uses DNS names for semantic context and accountability and public keys for cryptographic verifiability. An Agent Broker maintains an index of agent descriptions, capabilities, and trust metadata. Trust is a verifiable graph rooted in recognized trust anchors, not attached solely to an agent's key. It matters for the 'how do agents discover and trust each other' question at registry layer."
+  },
+  {
+    "id": "map-design-001",
+    "category": "Design: Credential Broker",
+    "title": "Design an Agent Credential Broker",
+    "stages": [
+      {
+        "prompt": "You need to let autonomous agents call external APIs (GitHub, AWS, internal services) without ever holding long-lived credentials. Design the credential brokering architecture. What are the core components and how do they interact?",
+        "answer": "Core components: (1) Agent Runtime — holds only a workload identity (e.g., SPIFFE SVID), never real credentials. (2) Policy Decision Point (PDP) — evaluates whether this agent, for this task, may receive a credential for this target. (3) Credential Delivery Point (CDP) — mints a short-lived, narrowly scoped derivative token from the real credential stored in a vault. (4) Credential Vault — holds the base long-lived credentials. Critical separation: PDP never touches credential material; CDP never makes policy decisions. Flow: agent submits a Task Request Envelope (what it wants to do, for whom, on what target) → PDP evaluates against governance ceiling + task grant + delegator rights → if approved, CDP mints a short-lived token (TTL minutes, scope limited to the specific operation) → agent uses the token directly against the target service → token expires. The agent never sees the base credential."
+      },
+      {
+        "prompt": "What happens when the PDP is unavailable? What about when the CDP or the vault is down? Walk through each failure mode and state the correct behavior.",
+        "answer": "All three failure modes must fail closed. (1) PDP unavailable: no policy decision can be made → no credential is minted → agent's request is denied. (2) CDP unavailable: PDP may have approved, but no token can be minted → request denied. (3) Vault unavailable: CDP cannot retrieve the base credential → no derivative can be minted → request denied. The CB4A spec explicitly requires fail-closed on any component failure. The reasoning: an agent that cannot prove it is authorized should not act. A degraded path that allows unverified actions defeats the entire purpose of the broker."
+      },
+      {
+        "prompt": "A low-privilege agent is compromised via prompt injection. The attacker uses it to relay instructions to a high-privilege agent, which then executes a privileged action. How does your architecture prevent this cross-agent trust exploitation?",
+        "answer": "The high-privilege agent must verify the delegation chain, not just the immediate request. When agent B (high-privilege) receives a delegated task from agent A (low-privilege), B's PDP evaluates: (1) Does A's governance ceiling permit it to request this action at all? (2) Does the task grant carried in A's envelope actually authorize this specific operation? (3) Is the delegator (the original human or system that authorized A) still within their rights? The key invariant: authority attenuates at every delegation hop — downstream entities can never claim more than the parent. The high-privilege agent's PDP must re-evaluate the full chain, not trust A's assertion that the action is authorized. If A's task grant does not cover the requested operation, B denies regardless of B's own ceiling."
+      },
+      {
+        "prompt": "Draw the architecture. Show the agent runtime, PDP, CDP, vault, and target service. Where does the authorization decision live? Where does credential material exist?",
+        "answer": "Architecture: Agent Runtime (holds workload identity only) → sends Task Request Envelope to PDP → PDP evaluates policy (governance ceiling ∩ task grant ∩ delegator rights) → if allow, PDP signals CDP → CDP retrieves base credential from Vault, mints short-lived derivative token, zeroes base credential from memory → CDP returns token to Agent Runtime → Agent Runtime calls Target Service with token → Target Service validates token (signature, scope, expiry) and executes. Credential material exists only in: Vault (at rest), CDP (transiently during minting, then zeroed), and the short-lived token in transit/use. The Agent Runtime never holds a long-lived credential. The PDP never holds any credential material. The authorization decision lives at the PDP; the credential minting lives at the CDP; the enforcement lives at the Target Service (validating the token's scope and expiry)."
+      }
+    ],
+    "diagram": "flowchart LR\n    Agent[Agent Runtime\\nworkload identity only] -->|Task Request Envelope| PDP[Policy Decision Point\\nno credential material]\n    PDP -->|allow/deny| CDP[Credential Delivery Point\\nmints short-lived token]\n    CDP -->|retrieve base cred| Vault[(Credential Vault)]\n    CDP -->|short-lived token| Agent\n    Agent -->|token| Target[Target Service\\nvalidates scope+expiry]\n    PDP -.->|fail closed| Deny[Deny]"
+  },
+  {
+    "id": "map-design-002",
+    "category": "Design: Sandboxing",
+    "title": "Design Agent Sandboxing for Untrusted Code Execution",
+    "stages": [
+      {
+        "prompt": "Agents on your platform generate and execute code (Python, shell) as part of tool use. You need to run this code without risking the host kernel or other tenants. Compare container isolation vs gVisor vs microVMs. Which do you choose and why?",
+        "answer": "Container isolation alone is insufficient for untrusted, AI-generated code because containers share the host kernel; a kernel vulnerability can expose the host and other tenants. gVisor: a userspace re-implementation of the Linux kernel API that intercepts syscalls in userspace. Provides a larger isolation boundary than seccomp/AppArmor but still shares some host interfaces. Overhead is dynamic, low base memory. MicroVMs (Kata Containers + Cloud Hypervisor): each pod runs in its own lightweight VM with a full guest kernel. Hardware virtualization provides the strongest isolation. Fixed overhead ~250 mCPU and 130 MiB per pod. For an agent platform running LLM-generated code across tenants, microVMs are the right default. gVisor is acceptable for compute-heavy workloads where VM overhead isn't justified. The key principle: the isolation boundary must be structural (enforced by the runtime), not prompt-level (asking the model to behave)."
+      },
+      {
+        "prompt": "An agent runs a Python script that attempts to open a network connection to an internal metadata service (169.254.169.254). What should happen? How do you enforce this?",
+        "answer": "The connection attempt must be blocked by default. Enforcement: (1) Default-deny network policy at the sandbox level — no egress unless explicitly allowed. (2) The sandbox's network namespace has no route to the metadata service; even if the agent knows the IP, packets are dropped. (3) If the agent needs network access for a legitimate tool call, that call goes through the MCP/tool gateway, not through raw sockets from the sandbox. The principle: the sandbox is a containment boundary, not a firewall that relies on the agent behaving. The enforcement is in the runtime configuration (network namespace isolation, egress rules), not in the model's instructions."
+      },
+      {
+        "prompt": "An agent session crashes mid-execution. The next session starts in the same environment. What state persists, and what risk does that create? How should sandbox lifecycle work instead?",
+        "answer": "If the next session reuses the same environment, any files, cached credentials, environment variables, or in-memory state from the crashed session persist. Risk: a malformed or malicious run earlier can influence later behavior. An agent that wrote a malicious script to disk in session 1 could have it executed in session 2. Correct lifecycle: ephemeral by default. Each session gets a fresh environment, destroyed after execution. No state carries between runs unless explicitly persisted through a governed mechanism (e.g., a tool that writes to an approved storage backend). The sandbox is created per-session, destroyed on completion or crash. This eliminates cross-session contamination."
+      },
+      {
+        "prompt": "Draw the sandbox lifecycle. Show creation, execution, and destruction. Where does the isolation boundary sit relative to the agent runtime and the tool gateway?",
+        "answer": "Lifecycle: Agent Runtime (host-side, holds identity and model access) → requests sandbox creation → Orchestrator creates microVM with: fresh filesystem, no network by default, no host mounts, bounded CPU/memory → Agent Runtime sends code/commands into sandbox via a narrow control channel → Sandbox executes, returns results → Orchestrator destroys sandbox (all state gone). Isolation boundary: the microVM boundary sits between the sandboxed code and everything else (host kernel, other tenants, agent runtime). The Agent Runtime stays on the host (keeps auth, updates, model API access intact); only the untrusted code crosses into the sandbox. Tool calls that need external access go through the MCP gateway, which enforces its own authorization — the sandbox itself has no direct network path."
+      }
+    ],
+    "diagram": "flowchart TD\n    Runtime[Agent Runtime\\nhost-side, identity+model access] -->|create| Orchestrator[Sandbox Orchestrator]\n    Orchestrator -->|microVM| Sandbox[Sandbox\\nfresh FS, no net, bounded resources]\n    Runtime -->|code/commands via narrow channel| Sandbox\n    Sandbox -->|results| Runtime\n    Runtime -->|tool call via MCP| Gateway[Tool Gateway\\nauthorization]\n    Gateway --> External[External Services]\n    Sandbox -.->|destroy on completion/crash| Gone[All state destroyed]\n    subgraph Isolation[Isolation Boundary]\n        Sandbox\n    end"
+  },
+  {
+    "id": "map-design-003",
+    "category": "Design: Idempotency",
+    "title": "Design Idempotent Tool Execution with In-Doubt Recovery",
+    "stages": [
+      {
+        "prompt": "An agent calls a tool that creates a database record. The call times out. The agent doesn't know if the record was created. It retries. What goes wrong, and how do you prevent it?",
+        "answer": "Naive retry duplicates the action: the record is created twice. The problem is that the agent stack lacks an explicit, replayable boundary between LLM reasoning and tool execution. Prevention: commitment-hash governance. Before executing a tool call, the runtime computes a stable identifier (commitment hash) from the intent (agent ID, task ID, tool name, parameters). This identifier is persisted in an append-only event log. When a retry arrives with the same commitment hash, the runtime checks the log: if the action already succeeded, return the recorded result without re-executing. If the action is in an unknown state (in-doubt), the runtime does not guess — it raises an in-doubt condition that requires reconciliation against the external system before proceeding. DelAct reports that full governance eliminates timeout-induced duplicate writes."
+      },
+      {
+        "prompt": "The process crashes after the tool executes but before the result is recorded. On restart, how do you determine whether the side effect occurred?",
+        "answer": "The append-only event log records the intent before execution and the outcome after. If the crash happened between those two writes, the log shows an intent with no recorded outcome — an in-doubt state. Recovery procedure: (1) Do not re-execute automatically. (2) Query the external system to determine whether the side effect occurred (e.g., check if the record with the idempotency key exists). (3) If the effect occurred, write the outcome to the log and mark the intent as completed. (4) If the effect did not occur, re-execute with the same commitment hash/idempotency key (the external system must support idempotent creation keyed by this hash). The principle: never guess. The system either reconciles against the outside world or raises in-doubt for human/automated remediation."
+      },
+      {
+        "prompt": "An agent executes a multi-step workflow: reserve inventory → charge payment → send confirmation email. Step 2 succeeds but step 3 fails. How do you roll back? What does compensation look like for an email that was already sent?",
+        "answer": "Compensation, not rollback. Each step has a defined compensation action: reserve inventory → release reservation; charge payment → refund; send email → cannot unsend, so the compensation is a follow-up correction email or a support ticket. The data plane routes tool invocations through commitment-hash governance, which binds each intent to a stable identifier for idempotent execution, in-doubt verification, and compensation rollback. The workflow orchestrator tracks which steps completed and which compensations are needed. For non-compensatable actions (email sent), the system records the irreversible effect and surfaces it for human review. DelAct achieves 66.5 ms mean rollback MTTR with full governance. The key: compensation is itself idempotent (undo is once-only) and governed by the same replayable boundary."
+      },
+      {
+        "prompt": "Draw the tri-plane runtime. Show the control plane, data plane, and observability plane. Where does the commitment hash live, and how does deterministic replay work?",
+        "answer": "Tri-plane architecture: Control Plane — maintains session state and orchestrates next steps without performing side effects. Decides what to do next based on LLM output and workflow state. Data Plane — routes all tool invocations through commitment-hash governance. Before execution, computes and persists the commitment hash (binding intent to a stable ID). On retry, checks the log: completed → return cached result; in-doubt → reconcile; new → execute. Observability Plane — persists an append-only event log enabling deterministic replay and replay-to-live forking with lineage tracking. Commitment hash lives at the data plane, persisted in the observability plane's event log. Deterministic replay: given the event log, the system can reconstruct the exact sequence of intents and outcomes, and replay them without re-executing side effects (replay reads recorded outcomes). Replay-to-live forking: branch from a historical state to test alternative decisions without affecting the original workflow."
+      }
+    ],
+    "diagram": "flowchart TD\n    LLM[LLM Reasoning] --> Control[Control Plane\\nsession state, orchestration\\nno side effects]\n    Control -->|tool intent| Data[Data Plane\\ncommitment-hash governance]\n    Data -->|check log| Obs[Observability Plane\\nappend-only event log]\n    Obs -->|completed? cached result| Data\n    Obs -->|in-doubt? reconcile| External[External System]\n    Data -->|new intent| Execute[Execute Tool]\n    Execute -->|outcome| Obs\n    Execute -->|result| Control\n    Obs -.->|deterministic replay| Replay[Replay / Fork]"
+  },
+  {
+    "id": "map-design-004",
+    "category": "Design: Trust Calibration",
+    "title": "Design Progressive Autonomy and Trust Calibration",
+    "stages": [
+      {
+        "prompt": "A new agent is deployed with access to production tools. It has no behavioral history. What autonomy level should it start with, and how does it earn more trust over time?",
+        "answer": "Start conservative. A new agent begins with a low mandate ceiling and high human oversight — every consequential action requires approval. As it accumulates sessions and its behavioral scores rise, a recommendation is generated for the human principal to review and issue an updated mandate. The formal framing: trust calibration is a preference-learning problem. A policy gateway maintains a posterior over a latent human risk-tolerance function, observed through approve/deny feedback, and escalates to the human exactly where the approval outcome is most uncertain. The lifecycle: new agent → conservative ceiling, frequent escalation → scores improve → human reviews and raises ceiling → agent operates with more autonomy → if scores decline sharply, a reduction recommendation fires before a serious failure."
+      },
+      {
+        "prompt": "What metrics would you track to decide whether an agent has earned more autonomy? Define at least three specific scores and what they measure.",
+        "answer": "Three key scores: (1) Escalation Correctness Score (ECS) — does the agent escalate when it should? Not constantly (wastes human attention) and not never (dangerous). This is more valuable for governance than any capability metric. (2) Judgment Score (JS) — does the agent call for help at the right moments? Measures the alignment between the agent's escalation decisions and the human's actual risk tolerance. (3) Precision Score (PS) — are the agent's actions precise, or does it make costly compensating actions? An agent that frequently needs rollback or compensation has low precision. Additional: Adaptability Score (AS) — when rejected, does it adapt or repeat the same request? An agent that keeps asking for the same denied action is not learning."
+      },
+      {
+        "prompt": "An agent that previously had high autonomy suddenly starts making more errors. How does your system detect this and what happens to its trust level?",
+        "answer": "Detection: time-series monitoring of the scores (ECS, JS, PS, AS). A sharp decline in any score triggers a reduction recommendation before a serious failure occurs. The system does not wait for a catastrophic incident. Response: (1) Autonomy ceiling is automatically lowered (or a recommendation is generated for human review, depending on the criticality). (2) Escalation threshold is tightened — more actions require approval. (3) The human principal is notified with the score trajectory and the specific sessions where behavior degraded. (4) If the agent stops operating, scores decay toward baseline, and trust must be re-earned. The principle: trust is not a one-time grant; it is continuously calibrated and revocable."
+      },
+      {
+        "prompt": "Draw the trust calibration loop. Show how approval/deny feedback updates the agent's autonomy level. Where does the human sit in this loop?",
+        "answer": "Loop: Agent proposes action → Policy Gateway evaluates against current autonomy ceiling → if action is within ceiling and confidence is high, execute autonomously; if uncertain or above ceiling, escalate to human → Human approves or denies → Feedback (approve/deny) updates the posterior over risk tolerance → Policy Gateway adjusts the allow/block/ask regions → Agent's effective autonomy level shifts. The human sits at the escalation boundary: they are consulted exactly where the model's uncertainty about their risk tolerance is highest. The human does not review every action (that defeats the purpose); they review the actions where their judgment is most needed. Over time, as the posterior narrows, the escalation boundary moves — the agent earns more autonomy in areas where the human has consistently approved, and less in areas where they have denied."
+      }
+    ],
+    "diagram": "flowchart LR\n    Agent[Agent proposes action] --> Gateway[Policy Gateway\\nposterior over risk tolerance]\n    Gateway -->|within ceiling + high confidence| Execute[Execute autonomously]\n    Gateway -->|uncertain or above ceiling| Human[Human approves/denies]\n    Human -->|feedback| Gateway\n    Gateway -->|updates allow/block/ask regions| Ceiling[Effective autonomy ceiling]\n    Ceiling --> Agent\n    Execute -->|outcome| Monitor[Score monitoring\\nECS, JS, PS, AS]\n    Monitor -->|decline detected| Reduce[Reduce autonomy\\nbefore failure]\n    Reduce --> Ceiling"
+  }
+]
